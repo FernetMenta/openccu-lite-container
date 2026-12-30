@@ -37,3 +37,4 @@ Docker. The [repository README](../README.md) shows what it is and how to start 
 | `.github/` | GitHub Actions workflows: CI, build and publish, release promotion, weekly base refresh |
 | `.kiro/` | Project notes of the maintainers (requirements, design, task list, evidence, working notes, drafts). Not user documentation and not on `main`: it is the branch [`specs`](https://github.com/FernetMenta/openccu-lite-container/tree/specs), checked out as a git worktree at `.kiro/` (`git worktree add .kiro specs`) |
 | `.cache/` | Local only, not in git: downloaded sources, exported file systems, test logs. `make clean` removes the exported trees |
+| `.agents/` | Local only, not in git: working files of the AI agent workflows used during development (plans, reviews, logs) |

@@ -2,7 +2,7 @@
 [openccu-lite](https://git.openccu-lite.de/openccu-lite/openccu-lite) as a container that runs as one unprivileged user (rootless
 Podman, Docker, Quadlet, Compose), without `--privileged`, without capabilities and without kernel modules on the host. For `amd64`
 and `arm64`, including the 16 KiB page kernel of the Raspberry Pi 5.
-Documentation: [docs/README.md](docs/README.md).
+Documentation: [docs/README.md](docs/README.md). What each folder of the repository is for: [directory guide](docs/README.md#directory-guide).
 ## Why
 openccu-lite is distributed as a full system image for the Raspberry Pi and as a virtual machine; it provides no container image.
 OpenCCU does provide one, but it must run with `--privileged` and loads kernel modules into the host. A privileged container has full
