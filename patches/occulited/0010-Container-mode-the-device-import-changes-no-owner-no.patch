@@ -1,0 +1,86 @@
+From 32799e775b74b579ee84b9ac4a53067963e57190 Mon Sep 17 00:00:00 2001
+From: occ-t6 <occ-t6@invalid>
+Date: Sun, 27 Dec 2026 17:55:41 +0100
+Subject: [PATCH] Container mode: the device import changes no owner (no daemon
+ users in the container)
+
+ImportRadio chowned the imported radio trees to the daemons' users (rfd, hmipserver, hs485d). In an OCI container every process runs as one unprivileged uid, the files are that uid's already and a chown to another uid fails with EPERM, so the import failed after writing the files. In container mode the owner lookup answers no user. Test: TestImportRadioContainerNoChown.
+---
+ internal/system/radioimport.go                | 10 +++++-
+ internal/system/radioimport_container_test.go | 36 +++++++++++++++++++
+ 2 files changed, 45 insertions(+), 1 deletion(-)
+ create mode 100644 internal/system/radioimport_container_test.go
+
+diff --git a/internal/system/radioimport.go b/internal/system/radioimport.go
+index e6e1c83..b53e3e2 100644
+--- a/internal/system/radioimport.go
++++ b/internal/system/radioimport.go
+@@ -331,6 +331,9 @@ const asideDir = "/etc/config/.import-devices-aside"
+ 
+ // owners are the users the daemons run as, for the imported files; a name the system lacks (a
+ // development root) leaves root's ownership, which the boot's prep step corrects for keys and ids.
++// lookupRadioUser finds a daemon's user; a test's seam.
++var lookupRadioUser = user.Lookup
++
+ var radioOwners = map[string]string{"rfd": "rfd", "crRFD": "hmipserver", "hs485d": "hs485d", "keys": "rfd", "ids": "rfd", "hmip_address.conf": "hmipserver"}
+ 
+ // ImportRadio puts the backup's radio files onto this system: the target's own moved aside, the
+@@ -380,7 +383,12 @@ func (r Root) ImportRadio(ctx context.Context, sbk string) (RadioImportResult, e
+ 		if ids, ok := uids[name]; ok {
+ 			return ids, ids[0] >= 0
+ 		}
+-		u, err := user.Lookup(name)
++		// container mode: there are no daemon users, every file is the container uid's already
++		if ContainerModeOn() {
++			uids[name] = [2]int{-1, -1}
++			return uids[name], false
++		}
++		u, err := lookupRadioUser(name)
+ 		if err != nil {
+ 			uids[name] = [2]int{-1, -1}
+ 			return uids[name], false
+diff --git a/internal/system/radioimport_container_test.go b/internal/system/radioimport_container_test.go
+new file mode 100644
+index 0000000..cacd230
+--- /dev/null
++++ b/internal/system/radioimport_container_test.go
+@@ -0,0 +1,36 @@
++package system
++
++import (
++	"context"
++	"os/user"
++	"testing"
++)
++
++// Container mode: the import writes the radio files as the container uid and changes no owner
++// (there are no daemon users to own them; a chown to another uid fails without privileges).
++// Outside container mode the daemons' users still get their trees.
++func TestImportRadioContainerNoChown(t *testing.T) {
++	oldLookup := lookupRadioUser
++	lookupRadioUser = func(string) (*user.User, error) { return &user.User{Uid: "4711", Gid: "4711"}, nil }
++	t.Cleanup(func() { lookupRadioUser = oldLookup })
++	for _, mode := range []bool{false, true} {
++		fp := &chownPriv{}
++		old := Priv
++		Priv = fp
++		t.Setenv(ContainerModeEnv, "")
++		SetContainerMode(mode)
++		r := Root(t.TempDir())
++		_, err := r.ImportRadio(context.Background(), sbkFixture(t, ccuFiles(), "0"))
++		SetContainerMode(false)
++		Priv = old
++		if err != nil {
++			t.Fatalf("container mode %v: %v", mode, err)
++		}
++		if mode && len(fp.chowns) != 0 {
++			t.Errorf("container mode: owners changed: %v", fp.chowns)
++		}
++		if !mode && len(fp.chowns) == 0 {
++			t.Error("appliance: no owner changed")
++		}
++	}
++}
+-- 
+2.53.0
+

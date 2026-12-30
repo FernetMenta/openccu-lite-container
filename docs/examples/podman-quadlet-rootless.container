@@ -1,0 +1,49 @@
+# Quadlet unit for ROOTLESS Podman (a systemd user service).
+#
+# Install:
+#   mkdir -p ~/.config/containers/systemd
+#   cp podman-quadlet-rootless.container ~/.config/containers/systemd/openccu.container
+#   systemctl --user daemon-reload
+#   systemctl --user start openccu.service
+#   loginctl enable-linger "$USER"     # keep it running after logout, start at boot
+#
+# The web UI is on http://HOST:8080. Replace the image tag with the release you want.
+#
+# Rootless Podman maps container uid 1000 to a subordinate uid. The named volumes below
+# handle that; with bind mounts run `podman unshare chown 1000 DIR` first (docs/volumes.md).
+
+[Unit]
+Description=OpenCCU container
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=ghcr.io/fernetmenta/openccu-lite-container:3.0.3
+ContainerName=openccu
+User=1000
+Group=1000
+DropCapability=ALL
+NoNewPrivileges=true
+PublishPort=8080:8080
+Volume=openccu-data:/data
+Volume=openccu-log:/log
+Environment=TZ=Europe/Berlin
+# Radio module. Without one, leave "none".
+Environment=OPENCCU_RADIO=none
+# HB-RF-USB-2: find the node with lsusb -d 10c4:8c07, then use these three lines instead.
+# The host user must be in the group of the node (docs/radio.md). The node changes after a re-plug.
+#Environment=OPENCCU_RADIO=usb:10c4:8c07
+#AddDevice=/dev/bus/usb/003/004
+#GroupAdd=keep-groups
+# Option: BidCos-RF and HmIP on one module. Needs a real-time limit, see docs/priority.md.
+#Environment=OPENCCU_RADIO_MODE=shared
+#Ulimit=rtprio=10:10
+#Ulimit=nice=40:40
+
+[Service]
+# A restore or import ends the container on purpose; systemd starts it again.
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

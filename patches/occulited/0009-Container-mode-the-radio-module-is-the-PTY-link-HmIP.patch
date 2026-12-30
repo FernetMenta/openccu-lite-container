@@ -1,0 +1,263 @@
+From 400259f563dbe55e5476949564cc65a66d773ed4 Mon Sep 17 00:00:00 2001
+From: openccu-container <openccu-container@localhost>
+Date: Sun, 27 Dec 2026 16:55:27 +0100
+Subject: [PATCH 9/9] Container mode: the radio module is the PTY link, HmIP
+ only, heap from the environment
+
+Detector.RawUART (--raw-uart-path, default /run/openccu/raw-uart) stands in for the sysfs raw-uart
+class: the plan runs HmIP on the link (no multimacd or rfd), crRFD.conf and the JVM options name it.
+OCCULITED_HMIP_HEAP_MB replaces the computed -Xmx.
+---
+ cmd/occulited/radio.go           |  5 ++
+ internal/radio/container_test.go | 86 ++++++++++++++++++++++++++++++++
+ internal/radio/detect.go         | 31 +++++++++++-
+ internal/radio/heapenv.go        | 20 ++++++++
+ internal/radio/plan.go           |  8 +++
+ 5 files changed, 148 insertions(+), 2 deletions(-)
+ create mode 100644 internal/radio/container_test.go
+ create mode 100644 internal/radio/heapenv.go
+
+diff --git a/cmd/occulited/radio.go b/cmd/occulited/radio.go
+index 2d07a93..07608a7 100644
+--- a/cmd/occulited/radio.go
++++ b/cmd/occulited/radio.go
+@@ -13,6 +13,7 @@ import (
+ 
+ 	"github.com/hobbyquaker/occulited/internal/config"
+ 	"github.com/hobbyquaker/occulited/internal/radio"
++	"github.com/hobbyquaker/occulited/internal/system"
+ )
+ 
+ // radioMain is `occulited radio <command>` (task 129, D-83): the radio stack's detection, plan
+@@ -71,6 +72,7 @@ func radioMain(args []string) error {
+ 	root := fs.String("root", "/", "the filesystem root (a sandbox for a test)")
+ 	out := fs.String("out", "", "oracle: the directory the file set is written into")
+ 	gpio := fs.Duration("gpio-limit", 6*time.Second, "the first probe's limit on a GPIO header node (0 = none, and no second pass)")
++	rawUART := fs.String("raw-uart-path", radio.DefaultRawUART, "container mode: the PTY link the radio module is served on")
+ 	limit := fs.Duration("probe-limit", 45*time.Second, "the limit on every other probe")
+ 	if err := fs.Parse(args[1:]); err != nil {
+ 		return err
+@@ -79,6 +81,9 @@ func radioMain(args []string) error {
+ 	defer cancel()
+ 	env := radio.ParseKV(readFileOr(*root+"/var/hm_mode", *root))
+ 	d := radio.Detector{Root: *root, Host: env["HM_HOST"], GPIOLimit: *gpio, ProbeLimit: *limit}
++	if system.ContainerModeOn() {
++		d.RawUART = *rawUART
++	}
+ 	// task 33: hmipserver's diagram data only with hmipserver.diagrams on (occulited.json)
+ 	if c, err := config.Load(filepath.Join(*root, config.DefaultPath)); err == nil {
+ 		d.Diagrams = c.HmIPServer.Diagrams
+diff --git a/internal/radio/container_test.go b/internal/radio/container_test.go
+new file mode 100644
+index 0000000..7e277d2
+--- /dev/null
++++ b/internal/radio/container_test.go
+@@ -0,0 +1,86 @@
++package radio
++
++import (
++	"context"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++)
++
++// The container mode: the module is the PTY link, found without sysfs; the plan runs HmIP on it
++// (no multimacd, no rfd) and the files point hmipserver at the link.
++func TestContainerModeRadioPath(t *testing.T) {
++	root := sandbox(t, nil)
++	link := DefaultRawUART
++	if err := os.MkdirAll(filepath.Join(root, filepath.Dir(link)), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(root, link), nil, 0o644); err != nil {
++		t.Fatal(err)
++	}
++	fp := &fakeProbe{answers: map[string]string{"raw-uart": "RPI-RF-MOD 0000000A03 3014F711A0001F0000000A03 0x1F0A14 0x3F0A15 4.4.22"}}
++	d := Detector{Root: root, Host: "oci", Run: fp.run, RawUART: link, ProbeLimit: time.Second, Sleep: func(time.Duration) {}}
++	det := d.Detect(context.Background())
++	if len(det.Modules) != 1 || det.Modules[0].Node != link || !det.Modules[0].OK() || det.ContainerNode != link || det.Modules[0].GPIO {
++		t.Fatalf("detection: %+v", det)
++	}
++	if strings.Join(fp.calls, ",") != "raw-uart" {
++		t.Errorf("probes: %v", fp.calls)
++	}
++	in := inputs()
++	in.Detection = det
++	in.Host, in.Env["HM_HOST"] = "oci", "oci"
++	p := MakePlan(in)
++	if p.HmIP == nil || p.HmIP.Node != link || p.HmIPServer.Node != link || !p.HmIPServer.Run || p.HmIPOff() {
++		t.Fatalf("hmip: %+v %+v", p.HmIP, p.HmIPServer)
++	}
++	if p.Multimacd.Run || p.RFD.Run || p.HmRF != nil {
++		t.Errorf("BidCos-RF in the container: multimacd %v rfd %v role %v", p.Multimacd.Run, p.RFD.Run, p.HmRF)
++	}
++	if p.NoHmIPModule() {
++		t.Error("no module reported")
++	}
++	f := Render(in, p)
++	if !strings.Contains(f.CrRFDConf, "Adapter.1.Port="+link+"\n") {
++		t.Errorf("crRFD.conf: %s", f.CrRFDConf)
++	}
++	if !strings.Contains(f.Commands["hmipserver"], "-Dgnu.io.rxtx.SerialPorts="+link+" ") {
++		t.Errorf("command: %s", f.Commands["hmipserver"])
++	}
++	// without the link: no module, nothing invented
++	noLink := Detector{Root: root, Host: "oci", Run: fp.run, RawUART: "/run/openccu/missing", Sleep: func(time.Duration) {}}.Detect(context.Background())
++	if len(noLink.Modules) != 0 || noLink.ContainerNode != "" {
++		t.Errorf("a missing link gave %+v", noLink)
++	}
++	// the sysfs raw-uart class is not consulted in the container mode
++	root2 := sandbox(t, map[string]string{"raw-uart1": "eQ-3 HmIP-RFUSB@usb-1"})
++	fp2 := &fakeProbe{answers: map[string]string{"raw-uart1": "none"}}
++	det2 := Detector{Root: root2, Run: fp2.run, RawUART: "/run/openccu/missing", Sleep: func(time.Duration) {}}.Detect(context.Background())
++	if len(det2.Modules) != 0 || len(fp2.calls) != 0 {
++		t.Errorf("sysfs was looked at: %+v %v", det2.Modules, fp2.calls)
++	}
++}
++
++func TestHeapFromEnv(t *testing.T) {
++	for _, tc := range []struct {
++		env  string
++		want int
++		ok   bool
++	}{{"", 0, false}, {"x", 0, false}, {"64", 0, false}, {"128", 128, true}, {" 1536 ", 1536, true}, {"3840", 3840, true}, {"70000", 0, false}} {
++		t.Setenv(HeapEnv, tc.env)
++		if got, ok := HeapFromEnv(); got != tc.want || ok != tc.ok {
++			t.Errorf("%q: %d %v", tc.env, got, ok)
++		}
++	}
++	t.Setenv(HeapEnv, "1536")
++	p := MakePlan(inputs(rpiRFMod("/dev/raw-uart")))
++	if p.HeapMB != 1536 || !strings.Contains(HmIPServerCommand(p, "x86_64"), "-Xmx1536m") {
++		t.Errorf("heap %d: %s", p.HeapMB, HmIPServerCommand(p, "x86_64"))
++	}
++	t.Setenv(HeapEnv, "")
++	if p := MakePlan(inputs(rpiRFMod("/dev/raw-uart"))); p.HeapMB != 128 {
++		t.Errorf("default heap %d", p.HeapMB)
++	}
++}
+diff --git a/internal/radio/detect.go b/internal/radio/detect.go
+index eec2892..b3a0d76 100644
+--- a/internal/radio/detect.go
++++ b/internal/radio/detect.go
+@@ -106,6 +106,9 @@ type Detection struct {
+ 	// BoardMAC is the fallback board serial's source: eth0's MAC, or the first physical
+ 	// interface's.
+ 	BoardMAC string `json:"board_mac,omitempty"`
++	// ContainerNode is the radio module's node in the container mode (Detector.RawUART) when it
++	// is there; the plan then runs HmIP on it and BidCos-RF on no local radio.
++	ContainerNode string `json:"container_node,omitempty"`
+ }
+ 
+ // HasModule: a module that answered carries the identity (its serial or its SGTIN, case ignored).
+@@ -166,6 +169,10 @@ type Detector struct {
+ 	Sleep func(time.Duration)
+ 	// Now is the clock for Duration; time.Now when nil.
+ 	Now func() time.Time
++	// RawUART is the container mode's radio module: the PTY link the radio bridge serves the module on
++	// (--raw-uart-path, default DefaultRawUART). Set, the sysfs raw-uart class, the HB-RF-ETH kernel
++	// module, the board's serial port and USB are not looked at: the link is the one module.
++	RawUART string
+ 	// Diagrams is occulited.json's hmipserver.diagrams (occulited task 33): hmipserver's diagram
+ 	// data is carried between its tmpfs and the stick at start and stop. Off by default - openccu-lite
+ 	// has no WebUI to configure a diagram - and then a migrated system's diagram data is removed once.
+@@ -234,6 +241,9 @@ func (d Detector) tool(p string) string {
+ 	return p
+ }
+ 
++// DefaultRawUART is where the container image's radio bridge serves the radio module (a PTY link).
++const DefaultRawUART = "/run/openccu/raw-uart"
++
+ // FactoryResetMarker is upstream's: the module is factory-reset once at the next boot.
+ const FactoryResetMarker = "/usr/local/.doCoproFactoryReset"
+ 
+@@ -250,8 +260,12 @@ func (d Detector) Detect(ctx context.Context) Detection {
+ 	var det Detection
+ 	logf := func(f string, a ...any) { det.Log = append(det.Log, fmt.Sprintf(f, a...)) }
+ 
+-	d.hbRFETH(ctx, &det, logf)
+-	d.enumerate(ctx, &det, logf)
++	if d.RawUART != "" {
++		d.enumerateContainer(&det, logf)
++	} else {
++		d.hbRFETH(ctx, &det, logf)
++		d.enumerate(ctx, &det, logf)
++	}
+ 
+ 	// the reset, and the pause upstream gives the modules after it
+ 	d.reset(det.Modules)
+@@ -305,6 +319,19 @@ func (d Detector) Detect(ctx context.Context) Detection {
+ 	return det
+ }
+ 
++// enumerateContainer lists the one module of the container mode: the PTY link, when it is there.
++// Its device_type names the HB-RF-ETH, which is what the radio bridge stands in for; it is no GPIO header, so
++// an unanswered probe is an error, not an empty header.
++func (d Detector) enumerateContainer(det *Detection, logf func(string, ...any)) {
++	if !exists(d.path(d.RawUART)) {
++		logf("container mode: no radio module link at %s", d.RawUART)
++		return
++	}
++	det.ContainerNode = d.RawUART
++	det.Modules = append(det.Modules, Module{Name: filepath.Base(d.RawUART), Node: d.RawUART, DeviceType: "HB-RF-ETH@bmcond"})
++	logf("container mode: the radio module is the link %s", d.RawUART)
++}
++
+ // StickRetries is how often a stick's node that answered without an identity is reset and probed
+ // again (openccu-lite B-331).
+ const StickRetries = 2
+diff --git a/internal/radio/heapenv.go b/internal/radio/heapenv.go
+new file mode 100644
+index 0000000..bbaf6c7
+--- /dev/null
++++ b/internal/radio/heapenv.go
+@@ -0,0 +1,20 @@
++package radio
++
++import (
++	"os"
++	"strconv"
++	"strings"
++)
++
++// HeapEnv is the environment variable that sets hmipserver's -Xmx in MB (the container image sets
++// it from OPENCCU_HMIP_HEAP_MB or the cgroup's limit).
++const HeapEnv = "OCCULITED_HMIP_HEAP_MB"
++
++// HeapFromEnv reads HeapEnv: 128 to 65536 MB, anything else is ignored.
++func HeapFromEnv() (int, bool) {
++	n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(HeapEnv)))
++	if err != nil || n < 128 || n > 65536 {
++		return 0, false
++	}
++	return n, true
++}
+diff --git a/internal/radio/plan.go b/internal/radio/plan.go
+index d0c731c..762078d 100644
+--- a/internal/radio/plan.go
++++ b/internal/radio/plan.go
+@@ -156,6 +156,11 @@ func MakePlan(in Inputs) Plan {
+ 	}
+ 	ch := ReadChoices(in.HmIPUserConf, rfdConf)
+ 	p.Choices = ch
++	if in.Detection.ContainerNode != "" && ch.BidCos != BidCosNone {
++		// the container mode is HmIP only: no multimacd, no rfd on the module (their kernel
++		// modules and device nodes are the host's)
++		ch.BidCos = BidCosNone
++	}
+ 
+ 	// --- the roles (S47's role pick; a pinned process takes its module instead, D-98) ------------
+ 	hmrfRole := func(i int, m Module) *Role {
+@@ -483,6 +488,9 @@ func MakePlan(in Inputs) Plan {
+ 	}
+ 	p.HmIPServerBind = in.HmIPServerDefaults["HMIP_BIND_ADDRESS"]
+ 	p.HeapMB = heapMB(in.MemTotalKB, in.CgroupMemMax)
++	if mb, ok := HeapFromEnv(); ok {
++		p.HeapMB = mb
++	}
+ 	if in.Host == "oci" || in.Host == "lxc" || !in.UserfsOnMMC {
+ 		p.StoragePath = "/usr/local/sdcard"
+ 	}

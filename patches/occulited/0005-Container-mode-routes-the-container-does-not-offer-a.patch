@@ -1,0 +1,340 @@
+From 40db55b2218dfbc66e72fc9e95ad60b29e5e7d51 Mon Sep 17 00:00:00 2001
+From: openccu-container <openccu-container@localhost>
+Date: Sun, 27 Dec 2026 16:46:07 +0100
+Subject: [PATCH 5/9] Container mode: routes the container does not offer
+ answer 501 not-in-container
+
+httpapi.ContainerFilter answers the dropped routes (firewall, network writes, ssh, clock, hardware,
+storage devices, system update, journal, add-ons, reboot, halt, factory reset, radio firmware,
+certificates, backup targets) with 501 and a clear message. The shell page links one extra
+stylesheet that hides the matching System menu entries, the Addons tab and the power menu's
+reboot and halt entries; the built UI bundle is not touched.
+---
+ cmd/occulited/main.go              | 15 +++++-
+ internal/httpapi/container.go      | 67 +++++++++++++++++++++++++
+ internal/httpapi/container_test.go | 80 ++++++++++++++++++++++++++++++
+ internal/ui/container_test.go      | 45 +++++++++++++++++
+ internal/ui/ui.go                  | 47 ++++++++++++++++++
+ 5 files changed, 253 insertions(+), 1 deletion(-)
+ create mode 100644 internal/httpapi/container.go
+ create mode 100644 internal/httpapi/container_test.go
+ create mode 100644 internal/ui/container_test.go
+
+diff --git a/cmd/occulited/main.go b/cmd/occulited/main.go
+index 589e17f..da2720f 100644
+--- a/cmd/occulited/main.go
++++ b/cmd/occulited/main.go
+@@ -1579,6 +1579,9 @@ func run(opts daemonOptions) error {
+ 			return nil
+ 		})}
+ 	mux.HandleFunc(ssdp.DescriptionPath, ssdpDev.Describe)
++	if system.ContainerModeOn() {
++		ui.HideLinks = httpapi.ContainerHiddenPages
++	}
+ 	mux.Handle("/addons", ui.Handler())
+ 	mux.Handle("/", ui.Handler())
+ 	started := time.Now()
+@@ -1705,7 +1708,7 @@ func run(opts daemonOptions) error {
+ 	// addon claimed; outside the ranges its manifest declared it is refused before anything looks at
+ 	// the address (lighttpd's block is the first check, this the second)
+ 	ingress := httpapi.IngressGuard(root.IngressRanges, area("http"))
+-	srv, endRequests := newHTTPServer(cfg.Listen, logRequests(area("http"), ingress(authAPI.Middleware(mux))))
++	srv, endRequests := newHTTPServer(cfg.Listen, logRequests(area("http"), ingress(containerRoutes(authAPI.Middleware(mux)))))
+ 	defer endRequests()
+ 	ln, err := net.Listen("tcp", cfg.Listen)
+ 	if err != nil {
+@@ -2938,3 +2941,13 @@ func knownInterface(root system.Root, name string) bool {
+ 	}
+ 	return false
+ }
++
++// containerRoutes answers the routes a container does not offer 501 not-in-container, and has the
++// shell hide their pages (internal/ui HideLinks). It sits in front of the auth middleware: the
++// answer is the same for everybody. Outside the container mode it is the mux itself.
++func containerRoutes(mux http.Handler) http.Handler {
++	if !system.ContainerModeOn() {
++		return mux
++	}
++	return httpapi.ContainerFilter(mux)
++}
+diff --git a/internal/httpapi/container.go b/internal/httpapi/container.go
+new file mode 100644
+index 0000000..f2287d0
+--- /dev/null
++++ b/internal/httpapi/container.go
+@@ -0,0 +1,67 @@
++package httpapi
++
++import (
++	"net/http"
++	"strings"
++)
++
++// The container mode (system.ContainerModeOn) is occulited as the one process of an OCI container
++// image. The host and the container engine own the network, the clock, the firewall, the disks,
++// the certificates and the restart of the system, so the routes that manage them answer 501
++// "not-in-container" instead of failing in some other way.
++
++// containerBase is where the system API's routes are.
++const containerBase = "/api/system/v1"
++
++// containerDropped are the system API's route prefixes (below containerBase, matched at a path
++// segment) that are not available in a container. readOK: a GET stays (the Status page and the
++// read-only Network page show them).
++var containerDropped = []struct {
++	prefix string
++	readOK bool
++}{
++	{"/firewall", false},
++	{"/network", true}, {"/network/ipv6", false}, {"/wifi", false},
++	{"/ssh", false},
++	{"/time", true}, {"/time/clock", false},
++	{"/hardware", false}, {"/led", false}, {"/leds", false},
++	{"/usb", false}, {"/storage/usb", false}, {"/storage/shares", false}, {"/storage/trim", false}, {"/storage/mount-options", false},
++	{"/system-update", false},
++	{"/journal", false}, {"/log", false}, {"/boot", false}, {"/boots", false}, {"/boot-expect", false}, {"/boot-timing", false},
++	{"/addons", false}, {"/addon-notices", false}, {"/addon-timers", false}, {"/addon-views", false}, {"/addonctl", false},
++	{"/catalog", false}, {"/early-start", false}, {"/backup/addons", false},
++	{"/reboot", false}, {"/halt", false}, {"/factory-reset", false},
++	{"/radio/firmware", false},
++	{"/certificate", false}, {"/https", false},
++	{"/backup/targets", false},
++}
++
++// ContainerHiddenPages are the System menu pages the web UI does not show in a container.
++var ContainerHiddenPages = []string{"/system/firewall", "/system/certificates", "/system/hardware", "/system/storage", "/system/log"}
++
++// ContainerRouteDropped says whether the request is one the container mode does not offer.
++func ContainerRouteDropped(method, path string) bool {
++	rest, ok := strings.CutPrefix(path, containerBase)
++	if !ok {
++		return false
++	}
++	read := method == http.MethodGet || method == http.MethodHead
++	for _, d := range containerDropped {
++		if (rest == d.prefix || strings.HasPrefix(rest, d.prefix+"/") || strings.HasPrefix(rest, d.prefix+":")) && !(d.readOK && read) {
++			return true
++		}
++	}
++	return false
++}
++
++// ContainerFilter answers the dropped routes 501 {"error":"not-in-container"} and passes
++// everything else on.
++func ContainerFilter(next http.Handler) http.Handler {
++	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		if ContainerRouteDropped(r.Method, r.URL.Path) {
++			writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "not-in-container", "message": "not available in a container"})
++			return
++		}
++		next.ServeHTTP(w, r)
++	})
++}
+diff --git a/internal/httpapi/container_test.go b/internal/httpapi/container_test.go
+new file mode 100644
+index 0000000..2d81deb
+--- /dev/null
++++ b/internal/httpapi/container_test.go
+@@ -0,0 +1,80 @@
++package httpapi
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++)
++
++// every dropped prefix is a route of the real API (so a renamed route is noticed), and the routes
++// the container keeps are not dropped.
++func TestContainerRouteTable(t *testing.T) {
++	fullAPI(t)
++	routesMu.Lock()
++	var patterns []string
++	for p := range routeScopes {
++		patterns = append(patterns, p)
++	}
++	routesMu.Unlock()
++	for _, d := range containerDropped {
++		found := false
++		for _, p := range patterns {
++			_, path, _ := strings.Cut(p, " ")
++			if rest, ok := strings.CutPrefix(path, containerBase); ok && (rest == d.prefix || strings.HasPrefix(rest, d.prefix+"/") || strings.HasPrefix(rest, d.prefix+":")) {
++				found = true
++				// every method of a registered route below a dropped prefix is dropped
++				method, _, _ := strings.Cut(p, " ")
++				want := !(d.readOK && method == "GET")
++				if got := ContainerRouteDropped(method, strings.NewReplacer("{id}", "x", "{kind}", "k").Replace(path)); got != want && !d.readOK {
++					t.Errorf("%s: dropped = %v", p, got)
++				}
++			}
++		}
++		if !found {
++			t.Errorf("dropped prefix %s matches no route", d.prefix)
++		}
++	}
++	for _, c := range []struct{ method, path string }{
++		{"GET", "/api/system/v1/status"}, {"GET", "/api/system/v1/backup"}, {"POST", "/api/system/v1/backup/run"},
++		{"POST", "/api/system/v1/backup/prepare"}, {"POST", "/api/system/v1/restore/apply"}, {"POST", "/api/system/v1/restore/check"},
++		{"GET", "/api/system/v1/users"}, {"GET", "/api/system/v1/tokens"}, {"GET", "/api/system/v1/radio/connections"},
++		{"PUT", "/api/system/v1/radio/connections"}, {"POST", "/api/system/v1/radio/restart"}, {"GET", "/api/system/v1/firmware"},
++		{"POST", "/api/system/v1/firmware/check"}, {"GET", "/api/system/v1/network"}, {"GET", "/api/system/v1/time"},
++		{"GET", "/api/system/v1/remote-access"}, {"PUT", "/api/system/v1/remote-access"}, {"GET", "/api/system/v1/services"},
++		{"POST", "/api/system/v1/hmsl/accept"}, {"GET", "/api/system/v1/storage"}, {"GET", "/api/system/v1/storage/writes"},
++		{"GET", "/api/auth/v1/state"}, {"POST", "/api/auth/v1/login"}, {"GET", "/api/rpc/v1/events"}, {"GET", "/api/meta/v1/version"},
++		{"GET", "/api/system/v1/boottime"}, {"GET", "/api/system/v1/firewallx"}, {"GET", "/api/system/v1/backups"},
++	} {
++		if ContainerRouteDropped(c.method, c.path) {
++			t.Errorf("%s %s is dropped, it should stay", c.method, c.path)
++		}
++	}
++	for _, c := range []struct{ method, path string }{
++		{"PUT", "/api/system/v1/network"}, {"GET", "/api/system/v1/network/ipv6"}, {"POST", "/api/system/v1/time/clock"},
++		{"GET", "/api/system/v1/firewall"}, {"PUT", "/api/system/v1/ssh"}, {"POST", "/api/system/v1/reboot"}, {"POST", "/api/system/v1/halt"},
++		{"POST", "/api/system/v1/factory-reset"}, {"GET", "/api/system/v1/radio/firmware"}, {"POST", "/api/system/v1/certificate/self-signed"},
++		{"GET", "/api/system/v1/backup/targets"}, {"PUT", "/api/system/v1/backup/targets/x"}, {"GET", "/api/system/v1/system-update"},
++		{"GET", "/api/system/v1/journal"}, {"GET", "/api/system/v1/addons"}, {"GET", "/api/system/v1/hardware/hdmi"}, {"GET", "/api/system/v1/storage/usb"},
++		{"GET", "/api/system/v1/storage/shares"}, {"GET", "/api/system/v1/led"},
++	} {
++		if !ContainerRouteDropped(c.method, c.path) {
++			t.Errorf("%s %s is not dropped", c.method, c.path)
++		}
++	}
++}
++
++func TestContainerFilter(t *testing.T) {
++	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })
++	h := ContainerFilter(next)
++	rec := httptest.NewRecorder()
++	h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/system/v1/reboot", nil))
++	if rec.Code != 501 || !strings.Contains(rec.Body.String(), `"not-in-container"`) || !strings.Contains(rec.Body.String(), "not available in a container") {
++		t.Errorf("reboot: %d %s", rec.Code, rec.Body.String())
++	}
++	rec = httptest.NewRecorder()
++	h.ServeHTTP(rec, httptest.NewRequest("GET", "/api/system/v1/status", nil))
++	if rec.Code != 204 {
++		t.Errorf("status: %d", rec.Code)
++	}
++}
+diff --git a/internal/ui/container_test.go b/internal/ui/container_test.go
+new file mode 100644
+index 0000000..c939e72
+--- /dev/null
++++ b/internal/ui/container_test.go
+@@ -0,0 +1,45 @@
++package ui
++
++import (
++	"net/http/httptest"
++	"strings"
++	"testing"
++)
++
++// container mode: the shell carries the stylesheet that hides the dropped pages; without
++// HideLinks the page is the committed one.
++func TestContainerCSSInjected(t *testing.T) {
++	defer func() { HideLinks = nil }()
++	plain := httptest.NewRecorder()
++	Handler().ServeHTTP(plain, httptest.NewRequest("GET", "/", nil))
++	if strings.Contains(plain.Body.String(), ContainerCSSPath) {
++		t.Fatal("stylesheet linked without container mode")
++	}
++	HideLinks = []string{"/system/firewall", `/system/"x`}
++	h := Handler()
++	for _, p := range []string{"/", "/index.html", "/system/network"} {
++		rec := httptest.NewRecorder()
++		h.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
++		body := rec.Body.String()
++		if rec.Code != 200 || strings.Count(body, `<link rel="stylesheet" href="/container-mode.css">`) != 1 {
++			t.Errorf("%s: %d, link count in %d bytes", p, rec.Code, len(body))
++		}
++		if rec.Header().Get("Content-Security-Policy") == "" {
++			t.Errorf("%s: no policy header", p)
++		}
++	}
++	rec := httptest.NewRecorder()
++	h.ServeHTTP(rec, httptest.NewRequest("GET", ContainerCSSPath, nil))
++	css := rec.Body.String()
++	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/css") ||
++		!strings.Contains(css, `a.ol-sysrow[href="/system/firewall"]{display:none !important}`) ||
++		!strings.Contains(css, ".ol-addonsbtn") || strings.Contains(css, `/system/"x`) {
++		t.Errorf("css: %d %q", rec.Code, css)
++	}
++	// a missing static file is still a 404
++	rec = httptest.NewRecorder()
++	h.ServeHTTP(rec, httptest.NewRequest("GET", "/nothing.png", nil))
++	if rec.Code != 404 {
++		t.Errorf("missing png: %d", rec.Code)
++	}
++}
+diff --git a/internal/ui/ui.go b/internal/ui/ui.go
+index 5759f2d..dc24db5 100644
+--- a/internal/ui/ui.go
++++ b/internal/ui/ui.go
+@@ -64,6 +64,36 @@ func setPolicy(w http.ResponseWriter) {
+ 	w.Header().Set(ShellHeader, "1")
+ }
+ 
++// HideLinks are System menu paths (/system/<page>) the shell does not show. Set before Handler
++// is called, by the container mode only: the shell's index.html then carries one more stylesheet
++// (ContainerCSSPath) that hides those menu entries, the Addons tab and the power menu's reboot and
++// halt entries. The pages stay reachable by URL, their API answers 501 not-in-container. The
++// built bundle is not touched.
++var HideLinks []string
++
++// ContainerCSSPath is where the stylesheet of HideLinks is served.
++const ContainerCSSPath = "/container-mode.css"
++
++// ContainerCSS is the stylesheet for the links.
++func ContainerCSS(links []string) string {
++	var b strings.Builder
++	for _, l := range links {
++		b.WriteString(`a.ol-sysrow[href="` + strings.NewReplacer(`"`, "", `\`, "").Replace(l) + `"]{display:none !important}` + "\n")
++	}
++	b.WriteString(".ol-addonsbtn{display:none !important}\n")
++	b.WriteString(`.ol-poweritem:not([data-action="logout"]),.ol-powersep{display:none !important}` + "\n")
++	return b.String()
++}
++
++// withContainerCSS adds the stylesheet link to the shell page.
++func withContainerCSS(index []byte) []byte {
++	const link = `<link rel="stylesheet" href="` + ContainerCSSPath + `">`
++	if i := bytes.Index(index, []byte("</head>")); i >= 0 {
++		return append(append(append([]byte{}, index[:i]...), link...), index[i:]...)
++	}
++	return index
++}
++
+ // Handler returns the SPA handler: static files from dist, index.html for every other path so
+ // the client-side router owns navigation, and the placeholder when nothing was built.
+ func Handler() http.Handler {
+@@ -79,12 +109,29 @@ func Handler() http.Handler {
+ 	// task 212: the compressed copies are made now, in the background, so the first page load does
+ 	// not wait for them (a second on a Pi 3)
+ 	go warmGzip(sub)
++	hide := append([]string(nil), HideLinks...)
+ 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+ 		setPolicy(w) // on every answer of the shell, the 404 for a missing file included
+ 		p := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+ 		if p == "" {
+ 			p = "index.html"
+ 		}
++		if len(hide) > 0 {
++			if "/"+p == ContainerCSSPath {
++				w.Header().Set("Content-Type", "text/css; charset=utf-8")
++				w.Header().Set("Cache-Control", "no-store")
++				_, _ = w.Write([]byte(ContainerCSS(hide)))
++				return
++			}
++			if _, err := fs.Stat(sub, p); (err != nil && !isStaticFile(p)) || p == "index.html" {
++				if index, err := fs.ReadFile(sub, "index.html"); err == nil {
++					w.Header().Set("Content-Type", "text/html; charset=utf-8")
++					w.Header().Set("Cache-Control", "no-store")
++					_, _ = w.Write(withContainerCSS(index))
++					return
++				}
++			}
++		}
+ 		if _, err := fs.Stat(sub, p); err != nil {
+ 			// B-150: a missing file is a 404, never the app shell - a client asking for a device
+ 			// picture under /config/img took the HTML page for the picture

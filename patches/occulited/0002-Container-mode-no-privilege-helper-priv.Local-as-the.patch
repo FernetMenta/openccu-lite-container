@@ -1,0 +1,123 @@
+From d28dff365cf3810b403d5fe296905c97585ad506 Mon Sep 17 00:00:00 2001
+From: openccu-container <openccu-container@localhost>
+Date: Sun, 27 Dec 2026 16:25:21 +0100
+Subject: [PATCH 2/9] Container mode: no privilege helper, priv.Local as the
+ daemon's uid
+
+usePrivilegeHelper sets system.Priv and firmware.Priv to priv.Local{} and logs
+"container mode: operations as uid N, no helper" instead of the unprivileged-without-helper warning.
+---
+ cmd/occulited/helper.go                |  9 +++
+ cmd/occulited/helper_container_test.go | 83 ++++++++++++++++++++++++++
+ 2 files changed, 92 insertions(+)
+ create mode 100644 cmd/occulited/helper_container_test.go
+
+diff --git a/cmd/occulited/helper.go b/cmd/occulited/helper.go
+index c1f87d4..d9f9611 100644
+--- a/cmd/occulited/helper.go
++++ b/cmd/occulited/helper.go
+@@ -108,6 +108,15 @@ func helperMain(args []string) error {
+ // run as root itself. Returns what was chosen, for the start-up log line.
+ func usePrivilegeHelper(socket, stateDir string) string {
+ 	system.StagingDir = stateDir + "/staging"
++	if system.ContainerModeOn() {
++		// the container is the boundary: one process, one uid, files of that uid. Local does every
++		// file operation in process; what needs root (Chown to another uid, RunAs, mounts,
++		// systemctl) belongs to features the container mode does not offer.
++		system.Priv = priv.Local{}
++		firmware.Priv = priv.Local{}
++		firmware.StagingDir = stateDir + "/staging"
++		return fmt.Sprintf("container mode: operations as uid %d, no helper", os.Getuid())
++	}
+ 	if priv.IsRoot() {
+ 		return "root (no helper needed)"
+ 	}
+diff --git a/cmd/occulited/helper_container_test.go b/cmd/occulited/helper_container_test.go
+new file mode 100644
+index 0000000..995d052
+--- /dev/null
++++ b/cmd/occulited/helper_container_test.go
+@@ -0,0 +1,83 @@
++package main
++
++import (
++	"os"
++	"path/filepath"
++	"strconv"
++	"strings"
++	"testing"
++
++	"github.com/hobbyquaker/occulited/internal/firmware"
++	"github.com/hobbyquaker/occulited/internal/priv"
++	"github.com/hobbyquaker/occulited/internal/system"
++)
++
++// In container mode the daemon uses priv.Local as its own uid and starts no helper; the file
++// operations the system module and the firmware fetcher use work below a directory of that uid.
++func TestUsePrivilegeHelperContainerMode(t *testing.T) {
++	system.SetContainerMode(true)
++	oldSys, oldFW, oldStage := system.Priv, firmware.Priv, system.StagingDir
++	defer func() {
++		system.SetContainerMode(false)
++		system.Priv, firmware.Priv, system.StagingDir = oldSys, oldFW, oldStage
++	}()
++	state := t.TempDir()
++	got := usePrivilegeHelper(filepath.Join(state, "no-such.sock"), state)
++	want := "container mode: operations as uid " + strconv.Itoa(os.Getuid()) + ", no helper"
++	if got != want {
++		t.Fatalf("log string %q, want %q", got, want)
++	}
++	if strings.Contains(got, "unprivileged") {
++		t.Errorf("the unprivileged warning is back: %q", got)
++	}
++	if _, ok := system.Priv.(priv.Local); !ok {
++		t.Errorf("system.Priv is %T", system.Priv)
++	}
++	if _, ok := firmware.Priv.(priv.Local); !ok {
++		t.Errorf("firmware.Priv is %T", firmware.Priv)
++	}
++	if system.StagingDir != state+"/staging" || firmware.StagingDir != state+"/staging" {
++		t.Errorf("staging %q %q", system.StagingDir, firmware.StagingDir)
++	}
++	// the generic file operations, as the uid the test runs as (not root in CI and in the build stage's
++	// non-root runs; as root they work as well)
++	p := system.Priv
++	dir := filepath.Join(t.TempDir(), "a", "b")
++	if err := p.MkdirAll(dir, 0o755); err != nil {
++		t.Fatal("MkdirAll:", err)
++	}
++	f := filepath.Join(dir, "f")
++	if err := p.WriteFile(f, []byte("x"), 0o640); err != nil {
++		t.Fatal("WriteFile:", err)
++	}
++	if err := p.Touch(filepath.Join(dir, "marker"), 0o644); err != nil {
++		t.Fatal("Touch:", err)
++	}
++	if err := p.Chmod(f, 0o600); err != nil {
++		t.Fatal("Chmod:", err)
++	}
++	if err := p.Rename(f, filepath.Join(dir, "g")); err != nil {
++		t.Fatal("Rename:", err)
++	}
++	if err := p.Symlink("g", filepath.Join(dir, "l")); err != nil {
++		t.Fatal("Symlink:", err)
++	}
++	if err := p.Symlink("g", filepath.Join(dir, "l")); err != nil {
++		t.Fatal("Symlink replacing:", err)
++	}
++	if b, err := os.ReadFile(filepath.Join(dir, "l")); err != nil || string(b) != "x" {
++		t.Fatalf("read through the link: %q %v", b, err)
++	}
++	if fi, err := os.Stat(filepath.Join(dir, "g")); err != nil || fi.Mode().Perm() != 0o600 {
++		t.Fatalf("mode after Chmod: %v %v", fi, err)
++	}
++	if err := p.Remove(filepath.Join(dir, "marker")); err != nil {
++		t.Fatal("Remove:", err)
++	}
++	if err := p.RemoveAll(filepath.Dir(dir)); err != nil {
++		t.Fatal("RemoveAll:", err)
++	}
++	if _, err := os.Stat(dir); !os.IsNotExist(err) {
++		t.Errorf("RemoveAll left %s: %v", dir, err)
++	}
++}

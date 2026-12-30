@@ -1,0 +1,6 @@
+# The four lines of openccu-base-paths.txt (openccu-lite v3.0.2, LITE_COMMIT d557b777) that carry the HB look-ahead,
+# copied unchanged from lines 37, 44, 61 and 62 of the fetched file (the lite-src.tar of the Dockerfile stage lite-src).
+regex:^src/(?!(webui|hss_led|eq3configd|ssdpd)/)(?!devicetypes/(?:[^/]+/)*(?i:hbw?)[-_][^/]*$)
+regex:^firmware/(?!(?:[^/]+/)*(?i:hbw?)[-_][^/]*$)
+regex:^src/webui/www/config/img/devices/(?!(?:[^/]+/)*(?i:hbw?)[-_][^/]*$)
+regex:^src/webui/www_source/config/devdescr/(?!(?:[^/]+/)*(?i:hbw?)[-_][^/]*$)

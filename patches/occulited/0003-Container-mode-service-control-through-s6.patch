@@ -1,0 +1,339 @@
+From 18b5d498b56935ab4183e82a7a2ef68e9b4e6ffb Mon Sep 17 00:00:00 2001
+From: openccu-container <openccu-container@localhost>
+Date: Sun, 27 Dec 2026 16:26:45 +0100
+Subject: [PATCH 3/9] Container mode: service control through s6
+
+S6Services implements ServiceManager over s6-svstat and s6-svc on /run/service; the
+radio plan's restarts of units the container lacks (multimacd, rfd, rf-hardware detection) answer done.
+---
+ cmd/occulited/main.go              |   3 +
+ internal/system/s6services.go      | 172 +++++++++++++++++++++++++++++
+ internal/system/s6services_test.go | 126 +++++++++++++++++++++
+ 3 files changed, 301 insertions(+)
+ create mode 100644 internal/system/s6services.go
+ create mode 100644 internal/system/s6services_test.go
+
+diff --git a/cmd/occulited/main.go b/cmd/occulited/main.go
+index 955717b..1e0fdd7 100644
+--- a/cmd/occulited/main.go
++++ b/cmd/occulited/main.go
+@@ -616,6 +616,9 @@ func run(opts daemonOptions) error {
+ 			trim.Run = run
+ 		}
+ 		log.Info("init: systemd detected - services through systemctl, log through journald")
++	} else if system.ContainerModeOn() {
++		services = system.S6Services{}
++		log.Info("init: container mode - services through s6 (s6-svstat, s6-svc), no addons")
+ 	} else {
+ 		log.Warn("init: no systemd - development mode: services and addons are read-only (no init control, no install or removal)")
+ 	}
+diff --git a/internal/system/s6services.go b/internal/system/s6services.go
+new file mode 100644
+index 0000000..38b520e
+--- /dev/null
++++ b/internal/system/s6services.go
+@@ -0,0 +1,172 @@
++package system
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"os"
++	"os/exec"
++	"path/filepath"
++	"regexp"
++	"strconv"
++	"strings"
++	"time"
++)
++
++// DefaultS6ScanDir is s6-overlay's service directory: one subdirectory per running service.
++const DefaultS6ScanDir = "/run/service"
++
++// S6Services is the ServiceManager of the container mode: the services of the image are
++// supervised by s6 (s6-overlay), and occulited, which runs as one of them under the same uid, asks
++// s6-svstat and s6-svc about the others. No systemd, no helper.
++//
++//	start   s6-svc -u  (bring up, keep up)
++//	stop    s6-svc -d  (bring down, keep down)
++//	restart s6-svc -r  (TERM, supervise starts it again)
++//	enable  s6-svc -u  and disable s6-svc -d: s6 has no persistent switch of its own here; the
++//	                   image's start-up state is the persistence.
++type S6Services struct {
++	// ScanDir is the supervised directory; empty = DefaultS6ScanDir.
++	ScanDir string
++	// Names are the services listed and controlled, in order; empty = DefaultS6Names.
++	Names []string
++	// Run runs s6-svstat and s6-svc; nil = ExecRunner, with /command added to the search path
++	// where s6-overlay puts its programs.
++	Run Runner
++}
++
++// DefaultS6Names are the services of the image that occulited lists and controls.
++var DefaultS6Names = []string{"lighttpd", "occulited", "hmipserver", "radio-bridge"}
++
++// s6Absent are units of the full system that the container does not have: a control of one is
++// answered as done (the radio plan stops and starts multimacd, rfd and the rf-hardware detection
++// around a change, and none of them exists here) instead of failing the plan.
++var s6Absent = map[string]bool{"multimacd": true, "rfd": true, "hs485d": true, "hmlangw": true, "eq3configd": true, RadioDetectionUnit: true}
++
++func (s S6Services) scanDir() string {
++	if s.ScanDir != "" {
++		return s.ScanDir
++	}
++	return DefaultS6ScanDir
++}
++
++func (s S6Services) names() []string {
++	if len(s.Names) > 0 {
++		return s.Names
++	}
++	return DefaultS6Names
++}
++
++func (s S6Services) run(ctx context.Context, name string, args ...string) ([]byte, error) {
++	if s.Run != nil {
++		return s.Run(ctx, name, args...)
++	}
++	if _, err := exec.LookPath(name); err != nil {
++		if p := filepath.Join("/command", name); fileExists(p) {
++			name = p
++		}
++	}
++	return ExecRunner(ctx, name, args...)
++}
++
++func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
++
++// s6State is what s6-svstat printed for one service.
++type s6State struct {
++	Up       bool
++	PID      int
++	Seconds  int64
++	Normally string // "up" or "down"
++}
++
++var (
++	s6UpRe   = regexp.MustCompile(`^up \(pid (\d+)\) (\d+) seconds`)
++	s6DownRe = regexp.MustCompile(`^down \((?:exitcode \d+|signal \w+)\) (\d+) seconds`)
++	s6DownNo = regexp.MustCompile(`^down (\d+) seconds`)
++)
++
++// parseS6Svstat reads s6-svstat's one line: "up (pid 12) 34 seconds, ready 30 seconds",
++// "down (exitcode 1) 5 seconds, want up", "up (pid 12) 3 seconds, normally down".
++func parseS6Svstat(out string) (s6State, error) {
++	line := strings.TrimSpace(out)
++	if i := strings.IndexByte(line, '\n'); i >= 0 {
++		line = line[:i]
++	}
++	st := s6State{Normally: "up"}
++	if strings.Contains(line, "normally down") {
++		st.Normally = "down"
++	}
++	switch {
++	case s6UpRe.MatchString(line):
++		m := s6UpRe.FindStringSubmatch(line)
++		st.Up = true
++		st.PID, _ = strconv.Atoi(m[1])
++		st.Seconds, _ = strconv.ParseInt(m[2], 10, 64)
++	case strings.HasPrefix(line, "up (run"):
++		st.Up = true
++	case s6DownRe.MatchString(line):
++		st.Seconds, _ = strconv.ParseInt(s6DownRe.FindStringSubmatch(line)[1], 10, 64)
++	case s6DownNo.MatchString(line):
++		st.Seconds, _ = strconv.ParseInt(s6DownNo.FindStringSubmatch(line)[1], 10, 64)
++	default:
++		return st, fmt.Errorf("s6-svstat: cannot read %q", line)
++	}
++	return st, nil
++}
++
++// List asks s6-svstat about every service. A service whose status cannot be read is listed as
++// not running.
++func (s S6Services) List() ([]Service, error) {
++	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
++	defer cancel()
++	list := []Service{}
++	for _, id := range s.names() {
++		sv := Service{ID: id, Kind: "system", Script: "s6:" + id, Managed: true, Enabled: true, Category: categoryOf(id), UI: uiServices[id], Description: "s6 service " + id}
++		if m, ok := managedUnits[id]; ok {
++			sv.Protocol, sv.Port = m.protocol, m.port
++		}
++		out, err := s.run(ctx, "s6-svstat", filepath.Join(s.scanDir(), id))
++		if err == nil {
++			if st, perr := parseS6Svstat(string(out)); perr == nil {
++				sv.Running, sv.PID, sv.Enabled = st.Up, st.PID, st.Normally == "up"
++				if st.Up && st.Seconds > 0 {
++					sv.Since = time.Now().Add(-time.Duration(st.Seconds) * time.Second).UTC().Format(time.RFC3339)
++				}
++			}
++		}
++		list = append(list, sv)
++	}
++	return list, nil
++}
++
++// Control maps the action to s6-svc. A service the container does not have (s6Absent) answers
++// done; any other unknown id is refused.
++func (s S6Services) Control(ctx context.Context, id, action string) (string, error) {
++	var flag string
++	switch action {
++	case "start", "enable":
++		flag = "-u"
++	case "stop", "disable":
++		flag = "-d"
++	case "restart":
++		flag = "-r"
++	default:
++		return "", errors.New("action must be start, stop, restart, enable or disable")
++	}
++	id = strings.TrimSuffix(id, ".service")
++	known := false
++	for _, n := range s.names() {
++		known = known || n == id
++	}
++	if !known {
++		if s6Absent[id] {
++			return id + " is not part of the container", nil
++		}
++		return "", fmt.Errorf("no such service %q", id)
++	}
++	out, err := s.run(ctx, "s6-svc", flag, filepath.Join(s.scanDir(), id))
++	if err != nil {
++		return strings.TrimSpace(string(out)), fmt.Errorf("s6-svc %s %s: %w", flag, id, err)
++	}
++	return strings.TrimSpace(string(out)), nil
++}
+diff --git a/internal/system/s6services_test.go b/internal/system/s6services_test.go
+new file mode 100644
+index 0000000..f3d8680
+--- /dev/null
++++ b/internal/system/s6services_test.go
+@@ -0,0 +1,126 @@
++package system
++
++import (
++	"context"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++)
++
++func TestParseS6Svstat(t *testing.T) {
++	for _, tc := range []struct {
++		in       string
++		up       bool
++		pid      int
++		normally string
++		bad      bool
++	}{
++		{"up (pid 123) 45 seconds\n", true, 123, "up", false},
++		{"up (pid 7) 3 seconds, ready 2 seconds\n", true, 7, "up", false},
++		{"up (pid 9) 3 seconds, normally down\n", true, 9, "down", false},
++		{"down (exitcode 1) 5 seconds, ready 5 seconds\n", false, 0, "up", false},
++		{"down (signal SIGTERM) 5 seconds\n", false, 0, "up", false},
++		{"down 12 seconds, normally up\n", false, 0, "up", false},
++		{"s6-svstat: fatal: unable to status\n", false, 0, "", true},
++	} {
++		st, err := parseS6Svstat(tc.in)
++		if (err != nil) != tc.bad {
++			t.Errorf("%q: err %v", tc.in, err)
++			continue
++		}
++		if err == nil && (st.Up != tc.up || st.PID != tc.pid || st.Normally != tc.normally) {
++			t.Errorf("%q: %+v", tc.in, st)
++		}
++	}
++}
++
++// fakeS6 puts s6-svstat and s6-svc on a temp PATH. s6-svstat answers from files named after the
++// service in the stat directory; s6-svc appends its arguments to calls.
++func fakeS6(t *testing.T) (stat, calls string) {
++	t.Helper()
++	dir := t.TempDir()
++	stat = filepath.Join(dir, "stat")
++	calls = filepath.Join(dir, "calls")
++	if err := os.Mkdir(stat, 0o755); err != nil {
++		t.Fatal(err)
++	}
++	write := func(name, body string) {
++		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
++			t.Fatal(err)
++		}
++	}
++	write("s6-svstat", `cat "`+stat+`/$(basename "$1")" 2>/dev/null || { echo "s6-svstat: fatal: unable to status" >&2; exit 1; }`)
++	write("s6-svc", `echo "$@" >> "`+calls+`"`)
++	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
++	return stat, calls
++}
++
++func TestS6ServicesListAndControl(t *testing.T) {
++	stat, calls := fakeS6(t)
++	for name, line := range map[string]string{
++		"lighttpd":     "up (pid 10) 100 seconds\n",
++		"occulited":    "up (pid 11) 99 seconds\n",
++		"hmipserver":   "down (exitcode 1) 4 seconds\n",
++		"radio-bridge": "up (pid 13) 90 seconds, normally down\n",
++	} {
++		if err := os.WriteFile(filepath.Join(stat, name), []byte(line), 0o644); err != nil {
++			t.Fatal(err)
++		}
++	}
++	s := S6Services{ScanDir: "/run/service"}
++	list, err := s.List()
++	if err != nil || len(list) != 4 {
++		t.Fatalf("List: %v %v", list, err)
++	}
++	by := map[string]Service{}
++	for _, sv := range list {
++		by[sv.ID] = sv
++	}
++	if !by["lighttpd"].Running || by["lighttpd"].PID != 10 || !by["lighttpd"].UI {
++		t.Errorf("lighttpd %+v", by["lighttpd"])
++	}
++	if by["hmipserver"].Running || !by["hmipserver"].Managed || by["hmipserver"].Category != "core" || by["hmipserver"].Port != 32010 {
++		t.Errorf("hmipserver %+v", by["hmipserver"])
++	}
++	if !by["radio-bridge"].Running || by["radio-bridge"].Enabled {
++		t.Errorf("radio-bridge %+v", by["radio-bridge"])
++	}
++
++	ctx := context.Background()
++	for action, flag := range map[string]string{"start": "-u", "stop": "-d", "restart": "-r", "enable": "-u", "disable": "-d"} {
++		if _, err := s.Control(ctx, "hmipserver.service", action); err != nil {
++			t.Fatalf("%s: %v", action, err)
++		}
++		b, _ := os.ReadFile(calls)
++		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
++		if got := lines[len(lines)-1]; got != flag+" /run/service/hmipserver" {
++			t.Errorf("%s: s6-svc %q", action, got)
++		}
++		_ = flag
++	}
++	// the units of the full system the container lacks answer done; anything else is refused
++	before, _ := os.ReadFile(calls)
++	for _, u := range []string{"multimacd", "rfd", RadioDetectionUnit} {
++		if _, err := s.Control(ctx, u, "stop"); err != nil {
++			t.Errorf("%s: %v", u, err)
++		}
++	}
++	if after, _ := os.ReadFile(calls); string(after) != string(before) {
++		t.Errorf("s6-svc ran for an absent unit: %q", after)
++	}
++	if _, err := s.Control(ctx, "sshd", "start"); err == nil {
++		t.Error("unknown service accepted")
++	}
++	if _, err := s.Control(ctx, "hmipserver", "reload"); err == nil {
++		t.Error("unknown action accepted")
++	}
++	// a service s6-svstat cannot read is listed, not running
++	os.Remove(filepath.Join(stat, "radio-bridge"))
++	list, _ = s.List()
++	for _, sv := range list {
++		if sv.ID == "radio-bridge" && sv.Running {
++			t.Error("radio-bridge runs without a status")
++		}
++	}
++}

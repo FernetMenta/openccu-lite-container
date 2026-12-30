@@ -1,0 +1,5 @@
+# The same lines with the look-ahead removed from line 62 (the fourth), so only three lines carry it: eq3_paths.py must fail.
+regex:^src/(?!(webui|hss_led|eq3configd|ssdpd)/)(?!devicetypes/(?:[^/]+/)*(?i:hbw?)[-_][^/]*$)
+regex:^firmware/(?!(?:[^/]+/)*(?i:hbw?)[-_][^/]*$)
+regex:^src/webui/www/config/img/devices/(?!(?:[^/]+/)*(?i:hbw?)[-_][^/]*$)
+regex:^src/webui/www_source/config/devdescr/

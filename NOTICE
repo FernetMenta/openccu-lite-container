@@ -1,0 +1,116 @@
+openccu-lite-container
+Copyright 2026 the openccu-lite-container contributors
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This repository contains build scripts, configuration and a few small patches. It contains
+no eQ-3 binaries, no openccu-lite binaries and no Debian binaries. Container images built
+from it do contain them: the build scripts derive the inputs from the openccu-lite version
+(build/scripts/derive-inputs.sh), fetch the sources and packages and build or unpack them into
+the image. The openccu-lite release images are not used.
+Which versions and commits an image contains is not fixed in this file, because they follow the
+openccu-lite version of that image. The image names them in /usr/share/openccu-container/inputs.txt,
+in the labels openccu-container.<component>.version and .commit, and in the SOURCE.txt files under
+/usr/share/licenses/ (each source offer names its upstream, the commit and the patches). Where this
+file says "the commit named in the image", read it there. The repository that holds the build files
+and the patches of an image is the label org.opencontainers.image.source; the image tag is
+org.opencontainers.image.version.
+The image is not affiliated with eQ-3 AG, OpenCCU, openccu-lite or Debian.
+
+The image contains the following third-party software. Each part carries its licence texts
+and, where the licence asks for it, a source offer under /usr/share/licenses/ and
+/usr/share/doc/.
+
+* eQ-3 AG components (rfd, hs485d, multimacd, crypttool, eq3configcmd, the libraries they use,
+  HMIPServer.jar, HMServer.jar and their data files) are under the Homematic Software
+  License (HMSL) 2.0. The programs and libraries are built by this project from the source of
+  OpenCCU-Base (https://github.com/OpenCCU/OpenCCU-Base.git, the tag and commit that the
+  openccu-lite version names, shown in /usr/share/licenses/eq3/SOURCE.txt), the jars and data
+  files come from the same source tag. By building, installing or using the image you accept the HMSL for these
+  components, built ones included. Anyone who passes the image on must bind the recipient
+  to it in the same way and keep the notices (HMSL 3.3). Modified HMSL source is published
+  under the HMSL (HMSL 3.2): the changes to eQ-3 files are the patch in
+  patches/eq3-config/ and the multimacd patches in patches/eq3/, which are part of this repository. Reverse engineering of binary
+  parts is not permitted (HMSL 3.4). The HMSL does not allow extending the software to
+  install, configure or operate the hardware of competitors of eQ-3 (HMSL 3.7); this
+  repository does not decide what that means for radio modules from other makers
+  (see the rfbridge section).
+  Source offer: the tag and commit above plus patches/eq3-config/ and patches/eq3/ are the complete
+  corresponding source; the Dockerfile (stages eq3-split and eq3), build/lib/eq3-split.sh and
+  build/lib/eq3_paths.py of this repository show how the binaries are made. The image carries
+  this at /usr/share/licenses/eq3/ (SOURCE.txt, HMSL2.txt, licences.md).
+* The libraries libXmlRpc and libxmlparser of OpenCCU-Base are under the LGPL-2.1. They are
+  built from the source above, linked dynamically and can be replaced by the user. The
+  source offer above covers them; the licence text is /usr/share/licenses/eq3/lgpl-2.1.txt.
+* Debian GNU/Linux 13 (trixie): the userland is the debian:trixie-slim root of the day of the
+  build plus a few packages (lighttpd, curl, jq, openssl, libusb, ca-certificates
+  and their dependencies) installed from the Debian archive (trixie, trixie-updates,
+  trixie-security) at that time.
+  The licence of each package is its /usr/share/doc/<package>/copyright file, which the
+  image keeps. /usr/share/licenses/debian/PACKAGES.txt lists every binary package with its
+  source package and version. The corresponding source of each package is in the Debian
+  archive (https://snapshot.debian.org/, https://deb.debian.org/debian/, "apt-get source
+  <package>=<version>"). For three years from the date you received an image, whoever gave
+  you the image will give you on request the source of the GPL and LGPL packages in it, at
+  no more than the cost of providing it. libusb is under the LGPL-2.1-or-later and is used
+  as a shared library.
+* lighttpd (BSD-3-Clause) is the Debian source package lighttpd of trixie at the time of the build,
+  rebuilt by this project with one patch from the openccu-lite repository
+  (0001-post-without-content-length.patch, Apache-2.0). The source offer is
+  /usr/share/licenses/lighttpd/SOURCE.txt: it names the Debian source version, the openccu-lite
+  commit of the patch, and the Dockerfile (stage lighttpd) of this repository.
+* Azul Zulu JRE (https://www.azul.com/, the build that openccu-lite uses, shown in
+  inputs.txt) is the Java runtime of
+  HMIPServer and HMServer. It is under the GPL-2.0 with the Classpath Exception. Its licence
+  texts are in /opt/java-azul/legal/. It is unpacked unchanged from Azul's tarball; the
+  checksum from Azul's metadata is verified at build time.
+* Files from the openccu-lite repository (https://git.openccu-lite.de/openccu-lite/openccu-lite,
+  the commit of the tag v<version>, shown in inputs.txt): lighttpd configuration, lite-* scripts,
+  libbindlo (bindlo.c) and similar glue files are under the Apache-2.0. Four .ftl group
+  pages are files of OpenCCU-Base that openccu-lite modified and publishes under the HMSL.
+* The web interface files under /www (device descriptions, translations, device pictures)
+  come from OpenCCU-Base src/webui, limited to the files on openccu-lite's path list, plus
+  the pictures and descriptions of the homebrew (hb-*, hbw-*) devices. Their licences are
+  in /usr/share/licenses/eq3/licenses.md and openccu-images.md. The eQ-3 files are under the
+  HMSL 2.0. The pictures of the homebrew devices come from Icons8 (https://icons8.com,
+  free licence, link to Icons8 required) and from popcic on Flaticon (https://www.flaticon.com,
+  credit: popcic, Flaticon), except hb-lc-bl2-rd* and hb-cdl-6*, which are under the
+  Apache-2.0. The image has no occu-logo* and no rssi-icon* file.
+* occulited (the openccu-lite system service) is under the GPL-3.0-only, see below.
+rfbridge (the radio bridge, directory rfbridge/ of this repository) is a Go port of bmcond and follows the
+behaviour of the piVCCU kernel modules (https://github.com/alexreinert/piVCCU). It is under the
+GPL-2.0-or-later, not under the Apache-2.0 of the rest of the repository. Copyright of the original
+work: bmcond, Copyright (C) 2026 Dirk Tostmann and contributors (https://github.com/tostmann/bmcond), and piVCCU, Copyright (C)
+Alexander Reinert (2025); the copyright notices are kept in rfbridge/COPYRIGHT and in the source files. The
+image carries the licence at /usr/share/licenses/rfbridge/ (LICENSE, COPYRIGHT and the GPL-2 text) and
+the source offer in /usr/share/licenses/rfbridge/SOURCE.txt. The source is the directory rfbridge/ of
+this repository at the commit named in SOURCE.txt; the Dockerfile (stage rfbridge) shows how the
+binaries (rfbridge and rfmeasure) are made. bmcond itself is not in the image (it was in it until the comparison on real
+hardware, see docs/adr/0003-bmcond.md).
+occulited (https://git.openccu-lite.de/openccu-lite/occulited) is built into the image from the commit
+that package/occulited/occulited.mk of the openccu-lite version names (in SOURCE.txt) with the patches in
+patches/occulited/ of this repository. It is under the GPL-3.0-only. The image carries the licence at
+/usr/share/licenses/occulited/LICENSE, the source offer in /usr/share/licenses/occulited/SOURCE.txt, and the
+patches in /usr/share/doc/occulited/patches. The source is the commit named above plus these patches; the
+Dockerfile here (stage occulited) shows how the binary is made.
+Source offer (GPL-3.0 section 6): for three years from the date you received an image, whoever gave you
+the image will give you on request a complete copy of the corresponding source of occulited as built
+there (the commit above, patches/occulited, the Dockerfile stage occulited), at no
+more than the cost of providing it. The patches in patches/occulited/ are licensed GPL-3.0-only, as
+derivative works of occulited; the rest of this repository is Apache-2.0.
+detect_radio_module (https://github.com/alexreinert/piVCCU, directory detect_radio_module/) is built into the
+image, unpatched, from the upstream commit whose detect_radio_module/ tree equals the one of the fork tag
+that openccu-lite builds (the commit is in SOURCE.txt). It is under the Apache-2.0. The
+image carries the licence and the source offer in /usr/share/licenses/detect_radio_module/. The source is that
+commit; the Dockerfile (stage drm) shows how the binary is made.
+
+Homematic Manager (https://github.com/hobbyquaker/homematic-manager) is included in the images, from
+its official add-on package hmm-ccu-<x86_64|aarch64>-<version>.tar.gz (the release that is compatible with the
+openccu-lite version, its SHA256 from the release page, verified at build time by the Dockerfile stage hmm),
+unchanged, at /opt/hmm. Its code is under
+the AGPL-3.0-or-later; its device data (package homematic-device-config) is derived from eQ-3
+data and under the Homematic Software License 2.0, free for private and non-commercial use.
+Commercial redistribution needs eQ-3's permission. The package's Node.js runtime is under the licences
+in its LICENSE.node (MIT and others). The image carries these texts and the source offer at
+/usr/share/licenses/hmm/ (LICENSE, NOTICE-device-data.md, LICENSE.node, SOURCE.txt). The source is
+the release tag of that version in the repository named above; this repository changes nothing
+in the package (see docs/adr/0005-homematic-manager.md).

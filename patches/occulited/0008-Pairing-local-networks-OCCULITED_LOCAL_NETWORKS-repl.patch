@@ -1,0 +1,156 @@
+From 8a03437e8fd9e4476f4ffd2a9e1edabc15e35d14 Mon Sep 17 00:00:00 2001
+From: openccu-container <openccu-container@localhost>
+Date: Sun, 27 Dec 2026 16:52:27 +0100
+Subject: [PATCH 8/9] Pairing: --local-networks / OCCULITED_LOCAL_NETWORKS
+ replace the automatic local networks
+
+---
+ cmd/occulited/args.go              |  7 +++++
+ cmd/occulited/pairing.go           | 35 ++++++++++++++++++++++++
+ cmd/occulited/pairing_nets_test.go | 44 ++++++++++++++++++++++++++++++
+ 3 files changed, 86 insertions(+)
+ create mode 100644 cmd/occulited/pairing_nets_test.go
+
+diff --git a/cmd/occulited/args.go b/cmd/occulited/args.go
+index e289e01..dd8b3f9 100644
+--- a/cmd/occulited/args.go
++++ b/cmd/occulited/args.go
+@@ -55,6 +55,7 @@ func pickCommand(args []string) (string, error) {
+ type daemonOptions struct {
+ 	config, listen, stateDir, log, root, sessionDir, helperSocket string
+ 	version, containerMode                                        bool
++	localNetworks                                                 string
+ }
+ 
+ // parseDaemonArgs parses the daemon's flags; a word left over is errUsage, flag.ErrHelp is -h.
+@@ -68,6 +69,7 @@ func parseDaemonArgs(args []string, out io.Writer) (daemonOptions, error) {
+ 	fs.StringVar(&o.log, "log", "auto", "where to log: auto (the journal when stderr is on it, else text), journal, text")
+ 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
+ 	fs.BoolVar(&o.containerMode, "container-mode", false, "run as the one process of an OCI container: no systemd, no helper (also OCCULITED_CONTAINER_MODE=1)")
++	fs.StringVar(&o.localNetworks, "local-networks", os.Getenv("OCCULITED_LOCAL_NETWORKS"), "comma-separated CIDRs that count as the local networks for pairing, instead of the automatic list (the loopback always does); also OCCULITED_LOCAL_NETWORKS")
+ 	fs.StringVar(&o.root, "root", "/", "filesystem root the system module reads (a fake tree for development)")
+ 	fs.StringVar(&o.sessionDir, "session-dir", "/var/run/occulite/sessions", "tmpfs directory mirroring live sessions for the lighttpd gate")
+ 	fs.StringVar(&o.helperSocket, "helper-socket", DefaultHelperSocket, "the privilege helper's socket, used when not running as root")
+@@ -83,6 +85,11 @@ func parseDaemonArgs(args []string, out io.Writer) (daemonOptions, error) {
+ 	if o.containerMode {
+ 		system.SetContainerMode(true)
+ 	}
++	nets, err := parseLocalNetworks(o.localNetworks)
++	if err != nil {
++		return o, fmt.Errorf("%w: --local-networks: %v", errUsage, err)
++	}
++	pairingNets = nets
+ 	return o, nil
+ }
+ 
+diff --git a/cmd/occulited/pairing.go b/cmd/occulited/pairing.go
+index a064df5..d388357 100644
+--- a/cmd/occulited/pairing.go
++++ b/cmd/occulited/pairing.go
+@@ -3,7 +3,9 @@ package main
+ import (
+ 	"crypto/sha256"
+ 	"encoding/pem"
++	"fmt"
+ 	"net"
++	"strings"
+ 	"sync"
+ 	"time"
+ 
+@@ -21,6 +23,10 @@ func pairingLocal(addr string) bool {
+ 	if ip.IsLoopback() {
+ 		return true
+ 	}
++	// --local-networks / OCCULITED_LOCAL_NETWORKS replace the automatic list
++	if pairingNets != nil {
++		return inNets(pairingNets, ip)
++	}
+ 	var nets []*net.IPNet
+ 	if addrs, err := net.InterfaceAddrs(); err == nil {
+ 		for _, a := range addrs {
+@@ -42,6 +48,35 @@ func pairingLocal(addr string) bool {
+ 	return false
+ }
+ 
++// pairingNets are the networks --local-networks names; nil = the automatic list.
++var pairingNets []*net.IPNet
++
++// parseLocalNetworks reads a comma-separated list of CIDRs ("" = none given = nil).
++func parseLocalNetworks(s string) ([]*net.IPNet, error) {
++	var out []*net.IPNet
++	for _, part := range strings.Split(s, ",") {
++		part = strings.TrimSpace(part)
++		if part == "" {
++			continue
++		}
++		_, n, err := net.ParseCIDR(part)
++		if err != nil {
++			return nil, fmt.Errorf("%q is not a CIDR network", part)
++		}
++		out = append(out, n)
++	}
++	return out, nil
++}
++
++func inNets(nets []*net.IPNet, ip net.IP) bool {
++	for _, n := range nets {
++		if n.Contains(ip) {
++			return true
++		}
++	}
++	return false
++}
++
+ // certFingerprint is the SHA-256 of the certificate lighttpd serves (the first of the live PEM),
+ // read through the helper and kept a minute: what a pairing code is bound to over HTTPS.
+ func certFingerprint(root system.Root) func() []byte {
+diff --git a/cmd/occulited/pairing_nets_test.go b/cmd/occulited/pairing_nets_test.go
+new file mode 100644
+index 0000000..098b748
+--- /dev/null
++++ b/cmd/occulited/pairing_nets_test.go
+@@ -0,0 +1,44 @@
++package main
++
++import (
++	"io"
++	"testing"
++)
++
++func TestPairingLocalNetworks(t *testing.T) {
++	defer func() { pairingNets = nil }()
++	// unset: the automatic list, the container networks (172.30.0.0/24 among them) are local
++	pairingNets = nil
++	for addr, want := range map[string]bool{"172.30.0.2": true, "10.89.0.5": true, "192.168.1.9": true, "127.0.0.1": true, "8.8.8.8": false, "": false, "x": false} {
++		if got := pairingLocal(addr); got != want {
++			t.Errorf("automatic: %q = %v, want %v", addr, got, want)
++		}
++	}
++	// set: only those (and the loopback)
++	opts, err := parseDaemonArgs([]string{"--local-networks", "203.0.113.0/24, 2001:db8::/32"}, io.Discard)
++	if err != nil || opts.localNetworks == "" {
++		t.Fatalf("flag: %+v %v", opts, err)
++	}
++	for addr, want := range map[string]bool{"203.0.113.7": true, "2001:db8::5": true, "172.30.0.2": false, "192.168.1.9": false, "10.0.0.1": false, "127.0.0.1": true, "::1": true, "8.8.8.8": false} {
++		if got := pairingLocal(addr); got != want {
++			t.Errorf("set: %q = %v, want %v", addr, got, want)
++		}
++	}
++	// the environment variable is the flag's default
++	pairingNets = nil
++	t.Setenv("OCCULITED_LOCAL_NETWORKS", "172.30.0.0/24")
++	if _, err := parseDaemonArgs(nil, io.Discard); err != nil {
++		t.Fatal(err)
++	}
++	if !pairingLocal("172.30.0.9") || pairingLocal("172.31.0.9") {
++		t.Errorf("env: 172.30.0.9 %v, 172.31.0.9 %v", pairingLocal("172.30.0.9"), pairingLocal("172.31.0.9"))
++	}
++	// an invalid list is a usage error and changes nothing
++	pairingNets = nil
++	if _, err := parseDaemonArgs([]string{"--local-networks", "10.0.0.0/33"}, io.Discard); err == nil {
++		t.Error("an invalid CIDR was accepted")
++	}
++	if pairingNets != nil {
++		t.Error("an invalid list was kept")
++	}
++}

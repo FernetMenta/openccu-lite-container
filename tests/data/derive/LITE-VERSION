@@ -1,0 +1,9 @@
+# openccu-lite's release identity (D-44), read by lite-version.mk.
+# VERSION is openccu-lite's own semantic version: the tag (v<VERSION>), the artefact names
+# (openccu-lite-<product>-<VERSION>.<ext>) and /VERSION's LITE= line. A prerelease track carries its
+# prerelease part here (2.1.0-beta) and is built as LITE_VERSION=<VERSION>.<N>, N from the project's
+# build list (never reused); a release is built with VERSION as it is.
+# BASE is the OpenCCU-Base release the image is built from (the OpenCCU-Base pin's
+# OPENCCU_BASE_COMPAT_VERSION): /VERSION's VERSION= line and hmipserver's getVersion (D-127).
+VERSION=3.0.2
+BASE=3.89.16

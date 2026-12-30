@@ -1,0 +1,277 @@
+From bf51d3b7e2349e86dc286fb4e38d6347abc284b1 Mon Sep 17 00:00:00 2001
+From: openccu-lite-container <noreply@example.invalid>
+Date: Wed, 30 Dec 2026 15:07:15 +0100
+Subject: [PATCH 1/2] multimacd: loop master over a Unix socket
+
+Reason: multimacd talks to the kernel module eq3_char_loop through /dev/eq3loop
+(ioctl EQ3LOOP_IOCSCREATESLAVE to create the slave device, ioctl
+EQ3LOOP_IOCGEVENTS plus POLLPRI for the slave open/close events). A container
+that runs as an unprivileged user cannot load the module. With this change a
+`Loop Master Device` of the form `unix:<path>` connects to an AF_UNIX
+SOCK_SEQPACKET socket, served by a user-space loop master, instead of opening
+/dev/eq3loop. The default (/dev/eq3loop) and the data path of the device
+transport are unchanged.
+File: src/multimacd/UpstreamCharConnection.cpp, UpstreamCharConnection.h
+Wire format. One message per sendmsg, the first byte is the type, the rest is
+the payload. Integers use the byte order of the host. The largest message is
+1025 bytes (type + 1024).
+  'C' multimacd -> master  slave name, 1 to 63 bytes, no NUL (replaces
+                           IOCSCREATESLAVE; a longer name is cut to 63 bytes,
+                           as the kernel module does); the master answers 'R'
+                           and an int32 errno (0 = ok). Errors: EINVAL bad
+                           name, EBUSY name in use, EMFILE all 4 channels used,
+                           EEXIST a file that is not a link is in the way, EIO
+                           anything else.
+  'E' master -> multimacd  uint32 events/state, same bits as IOCGEVENTS
+                           (1 opened, 2 closed, 0x8000 slave is open); sent
+                           only when an event bit is set; events that happen
+                           before it is sent make one message
+  'D' both ways            data, 1 to 1024 bytes (replaces read()/write() of
+                           the device)
+The first message of a connection must be 'C'. Any other message, an unknown
+type, a message of the wrong size or a 'D' above 1024 bytes ends the
+connection. A close of the socket by the master ends the connection (the
+thread stops); the clients of the slave are hung up. The receive buffer of the
+thread holds 2 * 1024 bytes, so a 'D' message always fits behind the bytes of an
+incomplete frame (at most 1024); the device path still reads at most
+1024 - bufLength bytes. If more than 1024 bytes stay without a complete frame,
+the connection ends.
+Modified source under the HomeMatic Software License 2.0, clause 3.2.
+---
+ src/multimacd/UpstreamCharConnection.cpp | 143 +++++++++++++++++++++--
+ src/multimacd/UpstreamCharConnection.h   |   4 +
+ 2 files changed, 140 insertions(+), 7 deletions(-)
+
+diff --git a/src/multimacd/UpstreamCharConnection.cpp b/src/multimacd/UpstreamCharConnection.cpp
+index 8f8c275..51f60cd 100644
+--- a/src/multimacd/UpstreamCharConnection.cpp
++++ b/src/multimacd/UpstreamCharConnection.cpp
+@@ -22,6 +22,8 @@
+ #include <sys/ioctl.h>
+ #include <sys/syscall.h>
+ #include <poll.h>
++#include <sys/socket.h>
++#include <sys/un.h>
+ #else
+ #define O_NONBLOCK 0
+ #include <io.h>
+@@ -39,6 +41,7 @@
+ UpstreamCharConnection::UpstreamCharConnection(Subsystem& subsystem) : _subsystem(subsystem)
+ {
+ 	_fd = -1;
++	_isSocket = false;
+ 	_exit = false;
+ }
+ 
+@@ -79,8 +82,96 @@ bool UpstreamCharConnection::Stop()
+ 	return false;
+ }
+ 
++#ifndef WIN32
++// Loop master over an AF_UNIX SOCK_SEQPACKET socket ("Loop Master Device = unix:<path>"). The messages replace the two
++// ioctls of /dev/eq3loop. Every message is one type byte followed by the payload:
++//   'C' to the master: create the slave device, payload is the name (EQ3LOOP_IOCSCREATESLAVE); the master answers 'R' and an int32 errno (0 = ok)
++//   'E' from the master: slave events and state, a native uint32 with the same bits as EQ3LOOP_IOCGEVENTS
++//   'D' both ways: data, as read() and write() on /dev/eq3loop
++int UpstreamCharConnection::SetupSocket( const char* path, const char* slavedev )
++{
++	sockaddr_un addr;
++	memset( &addr, 0, sizeof( addr ) );
++	addr.sun_family = AF_UNIX;
++	if( strlen( path ) >= sizeof( addr.sun_path ) )
++	{
++		LOG( Logger::LOG_WARNING, "UpstreamCharConnection master socket path %s is too long", path );
++		return -1;
++	}
++	strcpy( addr.sun_path, path );
++	int fd = socket( AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0 );
++	if( fd < 0 || connect( fd, (sockaddr*)&addr, sizeof( addr ) ) )
++	{
++		LOG( Logger::LOG_WARNING, "UpstreamCharConnection could not connect to master socket %s: %s", path, strerror( errno ) );
++		if( fd >= 0 ) close( fd );
++		return -1;
++	}
++	char msg[1 + 63];
++	size_t nameLen = strlen( slavedev );
++	if( nameLen > 63 )
++	{
++		// the kernel module copies 63 bytes of the name as well
++		LOG( Logger::LOG_WARNING, "UpstreamCharConnection slave device name %s is cut to 63 bytes", slavedev );
++		nameLen = 63;
++	}
++	msg[0] = 'C';
++	memcpy( msg + 1, slavedev, nameLen );
++	char reply[1 + sizeof( int32_t )];
++	int32_t err = EPROTO;
++	if( send( fd, msg, 1 + nameLen, MSG_NOSIGNAL ) < 0
++		|| recv( fd, reply, sizeof( reply ), 0 ) != (ssize_t)sizeof( reply ) || reply[0] != 'R' )
++	{
++		LOG( Logger::LOG_WARNING, "UpstreamCharConnection could not create slave device %s: %s", slavedev, strerror( errno ? errno : EPROTO ) );
++		close( fd );
++		return -1;
++	}
++	memcpy( &err, reply + 1, sizeof( err ) );
++	if( err )
++	{
++		LOG( Logger::LOG_WARNING, "UpstreamCharConnection could not create slave device %s: %s", slavedev, strerror( err ) );
++		close( fd );
++		return -1;
++	}
++	_isSocket = true;
++	return fd;
++}
++// Reads one message of the master socket. Returns the number of data bytes stored at buf (0 for an events message),
++// -1 when the master is gone or the message is invalid.
++int UpstreamCharConnection::ReceiveMessage( uint8_t* buf, size_t space, uint32_t& events )
++{
++	uint8_t msg[1 + 1024];
++	ssize_t n = recv( _fd, msg, sizeof( msg ), 0 );
++	if( n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR) )
++	{
++		LOG( Logger::LOG_WARNING, "UpstreamCharConnection slave device %s master socket closed: %s", _slaveDevice.c_str(), n ? strerror( errno ) : "end of stream" );
++		return -1;
++	}
++	if( n < 0 )
++	{
++		return 0;
++	}
++	if( msg[0] == 'E' && n == 1 + (ssize_t)sizeof( events ) )
++	{
++		memcpy( &events, msg + 1, sizeof( events ) );
++		return 0;
++	}
++	if( msg[0] == 'D' && (size_t)( n - 1 ) <= space )
++	{
++		memcpy( buf, msg + 1, n - 1 );
++		return n - 1;
++	}
++	LOG( Logger::LOG_WARNING, "UpstreamCharConnection slave device %s invalid message from master: type 0x%02x, %d bytes", _slaveDevice.c_str(), msg[0], (int)n );
++	return -1;
++}
++#endif
+ int UpstreamCharConnection::SetupDevices( const char* masterdev, const char* slavedev )
+ {
++#ifndef WIN32
++	if( strncmp( masterdev, "unix:", 5 ) == 0 )
++	{
++		return SetupSocket( masterdev + 5, slavedev );
++	}
++#endif
+ 	int fd = open (masterdev, O_RDWR | O_NONBLOCK);
+ 	if (fd <= 0)
+ 	{
+@@ -109,7 +200,17 @@ void UpstreamCharConnection::OnUpstreamFrame( SerialFrame* frame )
+ 		size_t written = 0;
+ 		while( written < frameLength )
+ 		{
+-			int count = write( _fd, _txBuf + written, frameLength - written );
++			int count;
++			if( _isSocket )
++			{
++				// one 'D' message per write; the socket takes it whole or not at all
++				_sockBuf[0] = 'D';
++				memcpy( _sockBuf + 1, _txBuf + written, frameLength - written );
++				count = send( _fd, _sockBuf, 1 + frameLength - written, MSG_NOSIGNAL );
++				if( count > 0 ) count--;
++			}else{
++				count = write( _fd, _txBuf + written, frameLength - written );
++			}
+ 			if( count < 0 )
+ 			{
+ 				LOG( Logger::LOG_WARNING, "UpstreamCharConnection slave device %s write error: %s", _slaveDevice.c_str(), strerror( errno ) ); 
+@@ -137,7 +238,8 @@ void UpstreamCharConnection::ThreadFunction()
+ #endif
+ 
+ 	bool slaveOpen = false;
+-	uint8_t buffer[1024];
++	// room for the bytes left over from an incomplete frame (at most 1024) plus one 'D' message of 1024 bytes of the socket
++	uint8_t buffer[2 * 1024];
+ 	size_t bufLength = 0;
+ 
+ 	while( !_exit )
+@@ -164,11 +266,30 @@ void UpstreamCharConnection::ThreadFunction()
+ 			break;
+ 		}
+ 
+-		if( pfd.revents & (POLLPRI | POLLERR | POLLHUP) )
++		uint32_t slaveEvents = 0;
++		int count = 0;
++		bool socketData = false;
++		if( _isSocket )
++		{
++			// the events and the data come as messages; a hang-up of the master ends the connection
++			if( pfd.revents & POLLIN )
++			{
++				count = ReceiveMessage( buffer + bufLength, sizeof(buffer) - bufLength, slaveEvents );
++				if( count < 0 )
++				{
++					break;
++				}
++				socketData = count > 0;
++			}else if( pfd.revents & (POLLERR | POLLHUP) )
++			{
++				LOG( Logger::LOG_WARNING, "UpstreamCharConnection slave device %s master socket hung up", _slaveDevice.c_str() );
++				break;
++			}
++		}
++		if( _isSocket ? slaveEvents != 0 : (pfd.revents & (POLLPRI | POLLERR | POLLHUP)) )
+ 		{
+-			uint32_t slaveEvents = 0;
+ #ifndef WIN32
+-			if( ioctl( _fd, EQ3LOOP_IOCGEVENTS, &slaveEvents ) )
++			if( !_isSocket && ioctl( _fd, EQ3LOOP_IOCGEVENTS, &slaveEvents ) )
+ 			{
+ 				LOG( Logger::LOG_WARNING, "UpstreamCharConnection slave %s error getting events: %s", _slaveDevice.c_str(), strerror( errno ) ); 
+ 				break;
+@@ -198,9 +319,12 @@ void UpstreamCharConnection::ThreadFunction()
+ 
+ 		if( slaveOpen )
+ 		{
+-			if( pfd.revents & POLLIN )
++			if( _isSocket ? socketData : (pfd.revents & POLLIN) )
+ 			{
+-				int count = read( _fd, buffer + bufLength, sizeof(buffer) - bufLength );
++				if( !_isSocket )
++				{
++					count = read( _fd, buffer + bufLength, 1024 - bufLength );
++				}
+ 				if( count == 0 )
+ 				{
+ 					LOG( Logger::LOG_DEBUG, "UpstreamCharConnection slave device %s closed after read()", _slaveDevice.c_str() ); 
+@@ -226,6 +350,11 @@ void UpstreamCharConnection::ThreadFunction()
+ 							memmove( buffer, buffer + consumed, bufLength );
+ 						}
+ 					}
++					if( bufLength > 1024 )
++					{
++						LOG( Logger::LOG_WARNING, "UpstreamCharConnection slave device %s %d bytes without a complete frame, closing", _slaveDevice.c_str(), (int)bufLength );
++						break;
++					}
+ 				}
+ 			}
+ 		}
+diff --git a/src/multimacd/UpstreamCharConnection.h b/src/multimacd/UpstreamCharConnection.h
+index 6a25135..3c66c97 100644
+--- a/src/multimacd/UpstreamCharConnection.h
++++ b/src/multimacd/UpstreamCharConnection.h
+@@ -28,6 +28,8 @@ private:
+ 
+ 	};
+ 	int SetupDevices( const char* masterdev, const char* slavedev );
++	int SetupSocket( const char* path, const char* slavedev );
++	int ReceiveMessage( uint8_t* buf, size_t space, uint32_t& events );
+ 	void ThreadFunction();
+ 	static void sThreadFunction(void* arg)
+ 	{
+@@ -41,6 +43,8 @@ private:
+ 
+ 	unsigned char _txBuf[1024];
+ 	int _fd;
++	bool _isSocket;
++	unsigned char _sockBuf[1 + 1024];
+ 	std::string _slaveDevice;
+ 	Subsystem& _subsystem;
+ };
+-- 
+2.53.0
+

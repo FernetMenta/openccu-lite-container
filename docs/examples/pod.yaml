@@ -1,0 +1,88 @@
+# Kubernetes pod for `podman kube play`, used by podman-quadlet-rootful.kube.
+# Also usable on its own: `sudo podman kube play pod.yaml` (without the real-time
+# limits, see docs/priority.md).
+#
+# Rootful Podman. The container runs as uid/gid 1000 and needs no capability.
+# Named volumes (the PersistentVolumeClaims below) are writable by that uid.
+# Do not reuse this unchanged under rootless Podman, use podman-quadlet-rootless.container.
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openccu-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      # Podman ignores the size.
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: openccu-log
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: openccu
+  labels:
+    app: openccu
+spec:
+  hostname: openccu
+  restartPolicy: Never # systemd restarts the unit
+  securityContext:
+    runAsUser: 1000
+    runAsGroup: 1000
+    # With a radio module: the numeric group of the USB node (see docs/radio.md), for example plugdev.
+    # supplementalGroups: [46]
+  terminationGracePeriodSeconds: 30
+  containers:
+    - name: openccu
+      image: ghcr.io/fernetmenta/openccu-lite-container:3.0.3
+      imagePullPolicy: IfNotPresent
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+      env:
+        - name: TZ
+          value: Europe/Berlin
+        # Radio module. Without one, leave "none".
+        - name: OPENCCU_RADIO
+          value: none
+          # value: usb:10c4:8c07   # HB-RF-USB-2, also uncomment the device below
+          # value: eth:192.168.1.50 # HB-RF-ETH, no device needed
+        # Option: BidCos-RF and HmIP on one module (DualCoPro firmware). Needs LimitRTPRIO=10 in the .kube file.
+        # - name: OPENCCU_RADIO_MODE
+        #   value: shared
+      ports:
+        - containerPort: 8080
+          hostPort: 8080
+      volumeMounts:
+        - name: openccu-data
+          mountPath: /data
+        - name: openccu-log
+          mountPath: /log
+        # Radio module: the same path inside as on the host (find it with lsusb -d 10c4:8c07).
+        # - name: radio
+        #   mountPath: /dev/bus/usb/003/004
+  volumes:
+    - name: openccu-data
+      persistentVolumeClaim:
+        claimName: openccu-data
+    - name: openccu-log
+      persistentVolumeClaim:
+        claimName: openccu-log
+    # - name: radio
+    #   hostPath:
+    #     path: /dev/bus/usb/003/004
+    #     type: CharDevice

@@ -1,0 +1,245 @@
+# Build, test and publish the multi-architecture openccu-lite container image to ghcr.io.
+#
+# Trigger model (docs/building.md, "Versioning and release tags"):
+#   - A pushed git tag <version>-r<n> (for example 3.0.2-r3, no leading v) builds and publishes the release image: the
+# immutable tag,
+#     the alias <version> and, for the highest version, latest. Such tags are created by release-promote.yml and base-
+# refresh.yml.
+#   - A pushed git tag <version>-dev-r<n> (for example 3.0.2-dev-r2) builds and publishes a dev image with the
+# immutable tag only.
+#   - workflow_dispatch builds and tests everything and publishes nothing (a dry run, for example to try the 16 KiB VM
+# test).
+# Plain <version> and <version>.<n> tags are release signals and do not trigger this workflow (release-promote.yml
+# handles them).
+#
+# <version> is the openccu-lite version, the only version input. The plan job derives every other input once
+# (build/scripts/derive-inputs.sh) and shares the result with all jobs, so both architectures build the same inputs.
+# The Debian side is
+# not pinned: the base is the moving tag debian:trixie-slim and apt reads the archive as it is, so every run builds
+# the current OS
+# patch level. Layers are therefore not cached between runs; the builder of a job keeps its cache for that job only.
+#
+# Native runners: amd64 on ubuntu-24.04, arm64 on ubuntu-24.04-arm (free for public repositories). For a private
+# repository use
+# ubuntu-24.04 with docker/setup-qemu-action for arm64 instead (docs/building.md).
+name: build-publish
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+-r[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-dev-r[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-*-dev-r[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+-*-r[0-9]+'
+  workflow_dispatch:
+    inputs:
+      openccu_lite_version:
+        description: 'openccu-lite version, for example 3.0.2 (empty: the newest stable version). Nothing is published.'
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: build-publish-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    name: Plan, derive the inputs, unit tests
+    runs-on: ubuntu-24.04
+    outputs:
+      lite_version: ${{ steps.parse.outputs.lite_version }}
+      release_tag: ${{ steps.parse.outputs.release_tag }}
+      release_version: ${{ steps.parse.outputs.release_version }}
+      is_dev: ${{ steps.parse.outputs.is_dev }}
+      publish: ${{ steps.parse.outputs.publish }}
+      image: ${{ steps.parse.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Parse the tag
+        id: parse
+        env:
+          INPUT_VERSION: ${{ inputs.openccu_lite_version }}
+        run: |
+          set -euo pipefail
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            build/scripts/parse-release-tag.sh "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            version="${INPUT_VERSION:-$(build/scripts/latest-lite-version.sh)}"
+            {
+              echo "lite_version=${version}"
+              echo "release_tag=${version}-dev-r0"
+              echo "release_version="
+              echo "is_dev=true"
+              echo "publish=false"
+            } | tee -a "$GITHUB_OUTPUT"
+            echo "Manual run: building openccu-lite ${version}, nothing is published."
+          fi
+      - name: Derive the inputs from the openccu-lite tag
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LITE_VERSION: ${{ steps.parse.outputs.lite_version }}
+        run: |
+          set -euo pipefail
+          mkdir inputs
+          build/scripts/derive-inputs.sh "$LITE_VERSION" inputs/inputs.env
+      - name: Unit tests
+        run: make test
+      - name: Share the inputs with the build jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: inputs
+          path: inputs/inputs.env
+          retention-days: 7
+  build:
+    name: Build and test ${{ matrix.arch }}
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      IMAGE_REF: openccu-lite-container:ci
+      IMAGE_VERSION_TAG: ${{ needs.plan.outputs.release_tag }}
+      INPUTS_FILE: ${{ github.workspace }}/inputs/inputs.env
+      LITE_VERSION: ${{ needs.plan.outputs.lite_version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: inputs
+          path: inputs
+      - uses: docker/setup-buildx-action@v3
+      - name: Build (native runner, loaded into docker, not pushed)
+        run: build/scripts/build-local.sh single "$LITE_VERSION"
+      - name: Static image checks
+        run: make test-image ARCH=${{ matrix.arch }}
+      - name: Smoke tests (podman and docker, uid 1000 and 4711)
+        run: make smoke ARCH=${{ matrix.arch }} SMOKE_ENGINES="podman docker"
+      - name: Keep the arm64 file system for the 16 KiB VM test
+        if: matrix.arch == 'arm64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rootfs-arm64
+          path: .cache/out-arm64/image-rootfs.tar
+          retention-days: 1
+      - name: Build args of the Dockerfile (the same as the tested build)
+        id: args
+        if: needs.plan.outputs.publish == 'true'
+        run: |
+          set -euo pipefail
+          {
+            echo 'build_args<<EOF'
+            build/lib/build-args.sh Dockerfile "$INPUTS_FILE" | sed 's/^--build-arg //'
+            echo "IMAGE_TAG=${IMAGE_VERSION_TAG}"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+      - name: Log in to the GitHub Container Registry
+        if: needs.plan.outputs.publish == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push the tested image by digest (layers come from the builder of this job)
+        id: push
+        if: needs.plan.outputs.publish == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          platforms: linux/${{ matrix.arch }}
+          pull: true
+          build-args: ${{ steps.args.outputs.build_args }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=image,name=${{ needs.plan.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+      - name: Record the digest
+        if: needs.plan.outputs.publish == 'true'
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          mkdir -p digests
+          touch "digests/${DIGEST#sha256:}"
+      - name: Upload the digest
+        if: needs.plan.outputs.publish == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+          retention-days: 1
+  vm16k:
+    name: 16 KiB page size VM test (arm64 image under QEMU)
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    # QEMU runs without KVM here (TCG) and the run time is not measured yet; the limit is a guess.
+    timeout-minutes: 45
+    env:
+      INPUTS_FILE: ${{ github.workspace }}/inputs/inputs.env
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rootfs-arm64
+          path: .cache/out-arm64
+      - name: Boot the Debian 16 KiB kernel and run the image's programs
+        run: ENGINE=docker tests/vm16k/run.sh arm64
+  publish:
+    name: Publish the multi-architecture manifest
+    needs: [plan, build, vm16k]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ${{ needs.plan.outputs.image }}
+      RELEASE_TAG: ${{ needs.plan.outputs.release_tag }}
+      RELEASE_VERSION: ${{ needs.plan.outputs.release_version }}
+      IS_DEV: ${{ needs.plan.outputs.is_dev }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          path: digests
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to the GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create the manifest list with its tags
+        run: |
+          set -euo pipefail
+          mapfile -t all_tags < <(git tag --list)
+          latest="$(build/scripts/decide-latest.sh "$IS_DEV" "$RELEASE_VERSION" "${all_tags[@]}")"
+          tags=(-t "${IMAGE}:${RELEASE_TAG}")
+          [[ -z "$RELEASE_VERSION" ]] || tags+=(-t "${IMAGE}:${RELEASE_VERSION}")
+          [[ -z "$latest" ]] || tags+=(-t "${IMAGE}:${latest}")
+          sources=()
+          for f in digests/*; do sources+=("${IMAGE}@sha256:${f#digests/}"); done
+          if [[ ${#sources[@]} -ne 2 ]]; then
+            echo "::error title=Digests::expected the digests of both architectures, got ${#sources[@]}"
+            exit 1
+          fi
+          echo "Creating ${tags[*]} from ${sources[*]}"
+          docker buildx imagetools create "${tags[@]}" "${sources[@]}"
+          docker buildx imagetools inspect "${IMAGE}:${RELEASE_TAG}"

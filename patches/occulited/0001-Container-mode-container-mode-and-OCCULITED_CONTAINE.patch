@@ -1,0 +1,176 @@
+From 616f7f4b825a39d97c5f55a18b1cc3148835f1d0 Mon Sep 17 00:00:00 2001
+From: openccu-container <openccu-container@localhost>
+Date: Sun, 27 Dec 2026 16:24:48 +0100
+Subject: [PATCH 1/9] Container mode: --container-mode and
+ OCCULITED_CONTAINER_MODE make Root.Container() report oci
+
+For occulited as the one process of an OCI container image (no systemd, no helper).
+The existing HostManaged() callers follow: network, clock, shares, update, backup targets.
+---
+ cmd/occulited/args.go                  | 10 ++++++++--
+ cmd/occulited/args_test.go             | 16 +++++++++++++++
+ internal/system/container.go           | 24 +++++++++++++++++++++++
+ internal/system/container_mode_test.go | 27 ++++++++++++++++++++++++++
+ 4 files changed, 75 insertions(+), 2 deletions(-)
+ create mode 100644 internal/system/container_mode_test.go
+
+diff --git a/cmd/occulited/args.go b/cmd/occulited/args.go
+index 96eab72..e289e01 100644
+--- a/cmd/occulited/args.go
++++ b/cmd/occulited/args.go
+@@ -8,6 +8,8 @@ import (
+ 	"os"
+ 	"path/filepath"
+ 	"strings"
++
++	"github.com/hobbyquaker/occulited/internal/system"
+ )
+ 
+ // B-5: `occulited version` (the flag is --version) started the daemon - the flag package stops at
+@@ -23,7 +25,7 @@ var subcommands = []string{
+ 	"rpc-drop",
+ }
+ 
+-const usageLine = "usage: occulited [--config FILE] [--state-dir DIR] [--listen ADDR] [--log auto|journal|text] [--root DIR] [--version]\n" +
++const usageLine = "usage: occulited [--config FILE] [--state-dir DIR] [--listen ADDR] [--log auto|journal|text] [--root DIR] [--container-mode] [--version]\n" +
+ 	"       occulited helper|passwd|token|auth|admin|webauthn|update|radio|wifi|firewall|syslog-forward ...\n" +
+ 	"       occulited -addon-own|-lighttpd-dropins|-backup ..."
+ 
+@@ -52,7 +54,7 @@ func pickCommand(args []string) (string, error) {
+ // daemonOptions are the daemon's flags.
+ type daemonOptions struct {
+ 	config, listen, stateDir, log, root, sessionDir, helperSocket string
+-	version                                                       bool
++	version, containerMode                                        bool
+ }
+ 
+ // parseDaemonArgs parses the daemon's flags; a word left over is errUsage, flag.ErrHelp is -h.
+@@ -65,6 +67,7 @@ func parseDaemonArgs(args []string, out io.Writer) (daemonOptions, error) {
+ 	fs.StringVar(&o.stateDir, "state-dir", "", "override the state directory")
+ 	fs.StringVar(&o.log, "log", "auto", "where to log: auto (the journal when stderr is on it, else text), journal, text")
+ 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
++	fs.BoolVar(&o.containerMode, "container-mode", false, "run as the one process of an OCI container: no systemd, no helper (also OCCULITED_CONTAINER_MODE=1)")
+ 	fs.StringVar(&o.root, "root", "/", "filesystem root the system module reads (a fake tree for development)")
+ 	fs.StringVar(&o.sessionDir, "session-dir", "/var/run/occulite/sessions", "tmpfs directory mirroring live sessions for the lighttpd gate")
+ 	fs.StringVar(&o.helperSocket, "helper-socket", DefaultHelperSocket, "the privilege helper's socket, used when not running as root")
+@@ -77,6 +80,9 @@ func parseDaemonArgs(args []string, out io.Writer) (daemonOptions, error) {
+ 	if fs.NArg() > 0 {
+ 		return o, fmt.Errorf("%w: unexpected argument %q", errUsage, fs.Arg(0))
+ 	}
++	if o.containerMode {
++		system.SetContainerMode(true)
++	}
+ 	return o, nil
+ }
+ 
+diff --git a/cmd/occulited/args_test.go b/cmd/occulited/args_test.go
+index a19cbba..ed21883 100644
+--- a/cmd/occulited/args_test.go
++++ b/cmd/occulited/args_test.go
+@@ -8,6 +8,8 @@ import (
+ 	"path/filepath"
+ 	"strings"
+ 	"testing"
++
++	"github.com/hobbyquaker/occulited/internal/system"
+ )
+ 
+ // B-5: which mode the arguments ask for. A word that is no command, or a word left over after the
+@@ -82,6 +84,20 @@ func TestPickCommandAndDaemonArgs(t *testing.T) {
+ 	}
+ }
+ 
++// the container-mode flag reaches the system package's switch.
++func TestContainerModeFlag(t *testing.T) {
++	defer system.SetContainerMode(false)
++	opts, err := parseDaemonArgs([]string{"--container-mode"}, io.Discard)
++	if err != nil || !opts.containerMode || !system.ContainerModeOn() {
++		t.Fatalf("flag: %+v %v on=%v", opts, err, system.ContainerModeOn())
++	}
++	system.SetContainerMode(false)
++	opts, err = parseDaemonArgs(nil, io.Discard)
++	if err != nil || opts.containerMode {
++		t.Fatalf("no flag: %+v %v", opts, err)
++	}
++}
++
+ // B-5: root is refused where the helper setup is (its socket or its unit), allowed without it.
+ func TestRefuseRootDaemon(t *testing.T) {
+ 	dir := t.TempDir()
+diff --git a/internal/system/container.go b/internal/system/container.go
+index 181bb14..b40734e 100644
+--- a/internal/system/container.go
++++ b/internal/system/container.go
+@@ -4,8 +4,29 @@ import (
+ 	"bytes"
+ 	"os"
+ 	"strings"
++	"sync/atomic"
+ )
+ 
++// ContainerModeEnv switches the container mode on for the daemon and for every subcommand that
++// does not parse the daemon's flags (`occulited radio prep ...`).
++const ContainerModeEnv = "OCCULITED_CONTAINER_MODE"
++
++var containerMode atomic.Bool
++
++// SetContainerMode is the --container-mode flag.
++func SetContainerMode(on bool) { containerMode.Store(on) }
++
++// ContainerModeOn says whether occulited runs as the one process of an OCI container image
++// (--container-mode or OCCULITED_CONTAINER_MODE=1): no systemd, no helper, no privileges. It is
++// the one switch every container-only code path asks.
++func ContainerModeOn() bool {
++	if containerMode.Load() {
++		return true
++	}
++	v := strings.ToLower(strings.TrimSpace(os.Getenv(ContainerModeEnv)))
++	return v == "1" || v == "true" || v == "yes" || v == "on"
++}
++
+ // Container says whether this box runs in a container and of which kind ("lxc", "docker", ...) or
+ // "" on a machine or a VM. openccu-lite has no container product (D-94, D-130); a system started in
+ // one anyway is still told apart, so the API does not offer what the host owns. Two sources, in
+@@ -23,6 +44,9 @@ import (
+ // daemon), and the rootfs is a template that is swapped on the host, so the D-31 update path
+ // - stage a file, arm the recovery, reboot - does not exist.
+ func (r Root) Container() string {
++	if ContainerModeOn() {
++		return "oci"
++	}
+ 	if b, err := os.ReadFile(r.join("/run/systemd/container")); err == nil {
+ 		if kind := strings.ToLower(strings.TrimSpace(string(b))); kind != "" {
+ 			return kind
+diff --git a/internal/system/container_mode_test.go b/internal/system/container_mode_test.go
+new file mode 100644
+index 0000000..d5952ab
+--- /dev/null
++++ b/internal/system/container_mode_test.go
+@@ -0,0 +1,27 @@
++package system
++
++import "testing"
++
++func TestContainerMode(t *testing.T) {
++	root := Root(t.TempDir())
++	t.Setenv(ContainerModeEnv, "")
++	SetContainerMode(false)
++	if root.Container() != "" || root.HostManaged() {
++		t.Fatalf("container mode off: Container() = %q", root.Container())
++	}
++	for _, v := range []string{"1", "true", "ON", " yes "} {
++		t.Setenv(ContainerModeEnv, v)
++		if root.Container() != "oci" || !root.HostManaged() {
++			t.Errorf("%s=%q: Container() = %q", ContainerModeEnv, v, root.Container())
++		}
++	}
++	t.Setenv(ContainerModeEnv, "0")
++	if root.Container() != "" {
++		t.Errorf("%s=0: Container() = %q", ContainerModeEnv, root.Container())
++	}
++	SetContainerMode(true)
++	defer SetContainerMode(false)
++	if root.Container() != "oci" {
++		t.Errorf("flag: Container() = %q", root.Container())
++	}
++}

@@ -1,0 +1,8 @@
+# Go packages (one per line, relative to the source root) that go vet and go test run on in the build stage.
+# Add the packages a patch touches. Empty: the unpatched source is built without tests.
+./cmd/occulited
+./internal/system
+./internal/httpapi
+./internal/radio
+./internal/ui
+./internal/backuptarget

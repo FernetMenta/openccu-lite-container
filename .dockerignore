@@ -1,0 +1,14 @@
+# The build context is the repository root. Keep what the Dockerfile reads: build/lib/, image/, patches/, tests/.
+.git
+.cache
+.agents
+.kiro
+.github
+docs
+# the old build output (removed once the BuildKit build is accepted) and the host scripts
+build/*
+!build/lib
+**/__pycache__
+*.tar
+*.img
+*.zip

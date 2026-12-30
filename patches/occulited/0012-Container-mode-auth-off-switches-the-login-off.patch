@@ -1,0 +1,226 @@
+From fda1ace98080d4f442774d669e72c1e41ef0f9b1 Mon Sep 17 00:00:00 2001
+From: openccu-container <openccu-container@localhost>
+Date: Mon, 28 Dec 2026 07:53:49 +0100
+Subject: [PATCH] Container mode: --auth-off / OCCULITED_AUTH_OFF switch the
+ login off for the run
+
+Forces auth.mode off whatever occulited.json says (the file is not changed). Without it the file's mode applies, which is the login by default. Existing auth.mode off handling (every caller is the anonymous administrator, tokens still accepted) is unchanged.
+---
+ cmd/occulited/args.go                      | 14 +++++
+ cmd/occulited/args_test.go                 | 31 ++++++++++
+ cmd/occulited/main.go                      |  3 +-
+ internal/httpapi/authoff_container_test.go | 68 ++++++++++++++++++++++
+ internal/system/container.go               |  7 ++-
+ 5 files changed, 121 insertions(+), 2 deletions(-)
+ create mode 100644 internal/httpapi/authoff_container_test.go
+
+diff --git a/cmd/occulited/args.go b/cmd/occulited/args.go
+index dd8b3f9..9a9dd65 100644
+--- a/cmd/occulited/args.go
++++ b/cmd/occulited/args.go
+@@ -9,6 +9,7 @@ import (
+ 	"path/filepath"
+ 	"strings"
+ 
++	"github.com/hobbyquaker/occulited/internal/config"
+ 	"github.com/hobbyquaker/occulited/internal/system"
+ )
+ 
+@@ -56,8 +57,12 @@ type daemonOptions struct {
+ 	config, listen, stateDir, log, root, sessionDir, helperSocket string
+ 	version, containerMode                                        bool
+ 	localNetworks                                                 string
++	authOff                                                       bool
+ }
+ 
++// AuthOffEnv is the environment spelling of --auth-off.
++const AuthOffEnv = "OCCULITED_AUTH_OFF"
++
+ // parseDaemonArgs parses the daemon's flags; a word left over is errUsage, flag.ErrHelp is -h.
+ func parseDaemonArgs(args []string, out io.Writer) (daemonOptions, error) {
+ 	var o daemonOptions
+@@ -70,6 +75,7 @@ func parseDaemonArgs(args []string, out io.Writer) (daemonOptions, error) {
+ 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
+ 	fs.BoolVar(&o.containerMode, "container-mode", false, "run as the one process of an OCI container: no systemd, no helper (also OCCULITED_CONTAINER_MODE=1)")
+ 	fs.StringVar(&o.localNetworks, "local-networks", os.Getenv("OCCULITED_LOCAL_NETWORKS"), "comma-separated CIDRs that count as the local networks for pairing, instead of the automatic list (the loopback always does); also OCCULITED_LOCAL_NETWORKS")
++	fs.BoolVar(&o.authOff, "auth-off", system.EnvOn(AuthOffEnv), "no login: every caller is the anonymous administrator (auth.mode off, whatever the configuration file says); also OCCULITED_AUTH_OFF=1")
+ 	fs.StringVar(&o.root, "root", "/", "filesystem root the system module reads (a fake tree for development)")
+ 	fs.StringVar(&o.sessionDir, "session-dir", "/var/run/occulite/sessions", "tmpfs directory mirroring live sessions for the lighttpd gate")
+ 	fs.StringVar(&o.helperSocket, "helper-socket", DefaultHelperSocket, "the privilege helper's socket, used when not running as root")
+@@ -125,3 +131,11 @@ func refuseRootDaemon(isRoot bool, fsRoot, helperSocket string) error {
+ 	}
+ 	return fmt.Errorf("not starting the daemon as root: this system runs it as the occulite user with the privilege helper (%s); a root daemon would leave state files root's. Use `systemctl restart occulited`, or `occulited --version` for the version", found)
+ }
++
++// forceAuthOff is --auth-off: the mode is off for this run, whatever the configuration file says.
++// The file is not changed; without the flag the file's mode applies again.
++func forceAuthOff(cfg *config.Config, on bool) {
++	if on {
++		cfg.Auth.Mode = "off"
++	}
++}
+diff --git a/cmd/occulited/args_test.go b/cmd/occulited/args_test.go
+index ed21883..0bb7c6d 100644
+--- a/cmd/occulited/args_test.go
++++ b/cmd/occulited/args_test.go
+@@ -9,6 +9,7 @@ import (
+ 	"strings"
+ 	"testing"
+ 
++	"github.com/hobbyquaker/occulited/internal/config"
+ 	"github.com/hobbyquaker/occulited/internal/system"
+ )
+ 
+@@ -98,6 +99,36 @@ func TestContainerModeFlag(t *testing.T) {
+ 	}
+ }
+ 
++// --auth-off and OCCULITED_AUTH_OFF switch the login off for the run; nothing given leaves the
++// configuration file's mode (login on by default), and the file itself is not changed.
++func TestAuthOffFlag(t *testing.T) {
++	opts, err := parseDaemonArgs(nil, io.Discard)
++	if err != nil || opts.authOff {
++		t.Fatalf("default: %+v %v", opts, err)
++	}
++	if opts, err = parseDaemonArgs([]string{"--auth-off"}, io.Discard); err != nil || !opts.authOff {
++		t.Fatalf("flag: %+v %v", opts, err)
++	}
++	t.Setenv(AuthOffEnv, "1")
++	if opts, err = parseDaemonArgs(nil, io.Discard); err != nil || !opts.authOff {
++		t.Fatalf("env: %+v %v", opts, err)
++	}
++	t.Setenv(AuthOffEnv, "0")
++	if opts, err = parseDaemonArgs(nil, io.Discard); err != nil || opts.authOff {
++		t.Fatalf("env 0: %+v %v", opts, err)
++	}
++	var cfg config.Config
++	forceAuthOff(&cfg, false)
++	if cfg.Auth.EffectiveMode() != "local" {
++		t.Errorf("not forced: %q", cfg.Auth.EffectiveMode())
++	}
++	cfg.Auth.Mode, cfg.Auth.OIDC.Enabled = "oidc", true
++	forceAuthOff(&cfg, true)
++	if cfg.Auth.EffectiveMode() != "off" {
++		t.Errorf("forced: %q", cfg.Auth.EffectiveMode())
++	}
++}
++
+ // B-5: root is refused where the helper setup is (its socket or its unit), allowed without it.
+ func TestRefuseRootDaemon(t *testing.T) {
+ 	dir := t.TempDir()
+diff --git a/cmd/occulited/main.go b/cmd/occulited/main.go
+index 09a9514..72bb243 100644
+--- a/cmd/occulited/main.go
++++ b/cmd/occulited/main.go
+@@ -245,6 +245,7 @@ func run(opts daemonOptions) error {
+ 	if *stateDir != "" {
+ 		cfg.StateDir = *stateDir
+ 	}
++	forceAuthOff(&cfg, opts.authOff)
+ 	// task 101: occulited's level applies while it runs (internal/logctl). The base handler lets
+ 	// every level through and the control decides per line; an area's logger (area below) also
+ 	// writes that area's debug lines while the Log settings switch the area on.
+@@ -415,7 +416,7 @@ func run(opts daemonOptions) error {
+ 	switch cfg.Auth.EffectiveMode() { // task 29
+ 	case "off":
+ 		authAPI.Off = true
+-		log.Warn("auth.mode is off: no login, every caller is an anonymous administrator")
++		log.Warn("auth.mode is off: no login, every caller is an anonymous administrator", "forced", opts.authOff)
+ 	case "oidc":
+ 		cfg.Auth.OIDC.Enabled = true
+ 	}
+diff --git a/internal/httpapi/authoff_container_test.go b/internal/httpapi/authoff_container_test.go
+new file mode 100644
+index 0000000..9048b5b
+--- /dev/null
++++ b/internal/httpapi/authoff_container_test.go
+@@ -0,0 +1,68 @@
++package httpapi
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"path/filepath"
++	"testing"
++
++	"github.com/hobbyquaker/occulited/internal/auth"
++)
++
++// The container's authentication switch (OPENCCU_AUTH=off, --auth-off): with login on, a request
++// without credentials is refused; with it off, the same request acts as the administrator on the
++// UI's state route and on an API route with a full scope, and a token keeps working.
++func TestAuthSwitchDefaultAndOff(t *testing.T) {
++	for _, tc := range []struct {
++		name string
++		off  bool
++	}{{"login on (default)", false}, {"login off", true}} {
++		t.Run(tc.name, func(t *testing.T) {
++			dir := t.TempDir()
++			store, err := auth.Open(dir, auth.Options{SessionDir: filepath.Join(dir, "s")})
++			if err != nil {
++				t.Fatal(err)
++			}
++			if err := store.CreateUser("alice", "alice has a long password", auth.RoleAdmin, false); err != nil {
++				t.Fatal(err)
++			}
++			secret, err := store.CreateToken("hmrpc", auth.TokenOptions{Scopes: auth.Scopes{auth.ScopeMetaRead}})
++			if err != nil {
++				t.Fatal(err)
++			}
++			api := &AuthAPI{Store: store, Off: tc.off}
++			mux := http.NewServeMux()
++			api.Register(mux)
++			route(mux, auth.ScopeMetaRead, "GET /api/x/read", func(w http.ResponseWriter, r *http.Request) {
++				writeJSON(w, 200, map[string]any{"user": SessionFrom(r).User})
++			})
++			route(mux, auth.ScopeSystemWrite, "PUT /api/x/write", func(w http.ResponseWriter, r *http.Request) {
++				writeJSON(w, 200, map[string]any{"user": SessionFrom(r).User})
++			})
++			srv := httptest.NewServer(api.Middleware(mux))
++			t.Cleanup(srv.Close)
++
++			st, out, _ := do(t, srv, "GET", "/api/auth/v1/state", "", nil)
++			if st != 200 || (out["authenticated"] == true) != tc.off || (out["role"] == "admin") != tc.off {
++				t.Errorf("UI state without credentials: %d %v", st, out)
++			}
++			stRead, _, _ := do(t, srv, "GET", "/api/x/read", "", nil)
++			stWrite, _, _ := do(t, srv, "PUT", "/api/x/write", `{}`, nil)
++			if tc.off && (stRead != 200 || stWrite != 200) {
++				t.Errorf("off: read %d, write %d without credentials, want 200 and 200", stRead, stWrite)
++			}
++			if !tc.off && (stRead != 401 || stWrite != 401) {
++				t.Errorf("on: read %d, write %d without credentials, want 401 and 401", stRead, stWrite)
++			}
++			// an existing token keeps working, with login on and off
++			if st, _, _ := do(t, srv, "GET", "/api/x/read", "", map[string]string{"Authorization": "Bearer " + secret}); st != 200 {
++				t.Errorf("token on its scope: %d", st)
++			}
++			if !tc.off {
++				if st, _, _ := do(t, srv, "PUT", "/api/x/write", `{}`, map[string]string{"Authorization": "Bearer " + secret}); st != 403 {
++					t.Errorf("on: token beyond its scope: %d, want 403", st)
++				}
++			}
++		})
++	}
++}
+diff --git a/internal/system/container.go b/internal/system/container.go
+index b40734e..2f1fd73 100644
+--- a/internal/system/container.go
++++ b/internal/system/container.go
+@@ -23,7 +23,12 @@ func ContainerModeOn() bool {
+ 	if containerMode.Load() {
+ 		return true
+ 	}
+-	v := strings.ToLower(strings.TrimSpace(os.Getenv(ContainerModeEnv)))
++	return EnvOn(ContainerModeEnv)
++}
++
++// EnvOn says whether the environment variable name holds 1, true, yes or on.
++func EnvOn(name string) bool {
++	v := strings.ToLower(strings.TrimSpace(os.Getenv(name)))
+ 	return v == "1" || v == "true" || v == "yes" || v == "on"
+ }
+ 
+-- 
+2.53.0
+

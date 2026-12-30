@@ -1,0 +1,459 @@
+From 8be9caa4ad664521c2565e6d5332f0e8d5d0c82b Mon Sep 17 00:00:00 2001
+From: openccu-container <openccu-container@localhost>
+Date: Sun, 27 Dec 2026 16:50:46 +0100
+Subject: [PATCH 6/9] Container mode: restore and import restart through s6,
+ Back up now without systemd
+
+A restore or an OpenCCU import stages as before and then asks s6 to exit (s6-svscanctl -t) after the
+answer; the engine's restart policy starts the container again. Back up now runs the create and
+deliver halves as children of the daemon (as its uid) instead of systemctl units, and the -backup
+halves no longer insist on root in the container mode.
+---
+ cmd/occulited/backup.go                    | 49 ++++++++++++--
+ cmd/occulited/main.go                      | 11 ++-
+ internal/backuptarget/manager.go           | 19 ++++++
+ internal/backuptarget/spawn_test.go        | 28 ++++++++
+ internal/httpapi/container.go              | 16 ++++-
+ internal/httpapi/container_restart_test.go | 78 ++++++++++++++++++++++
+ internal/httpapi/container_test.go         |  4 +-
+ internal/httpapi/restoredevices.go         |  4 +-
+ internal/httpapi/system.go                 | 13 ++--
+ internal/system/containerexit.go           | 26 ++++++++
+ 10 files changed, 233 insertions(+), 15 deletions(-)
+ create mode 100644 internal/backuptarget/spawn_test.go
+ create mode 100644 internal/httpapi/container_restart_test.go
+ create mode 100644 internal/system/containerexit.go
+
+diff --git a/cmd/occulited/backup.go b/cmd/occulited/backup.go
+index 8865673..9c74edb 100644
+--- a/cmd/occulited/backup.go
++++ b/cmd/occulited/backup.go
+@@ -14,6 +14,7 @@ import (
+ 	"sort"
+ 	"strconv"
+ 	"strings"
++	"sync/atomic"
+ 	"syscall"
+ 	"time"
+ 
+@@ -71,7 +72,7 @@ func backupTargets(root system.Root, stateDir string, crypt *backupcrypt.Store)
+ 		USBMount:     usbMount(root),
+ 		ShareInfo:    shareInfo(stateDir),
+ 	}
+-	return &backuptarget.Manager{
++	m := &backuptarget.Manager{
+ 		Store:  st,
+ 		Crypt:  crypt,
+ 		Root:   string(root),
+@@ -87,6 +88,43 @@ func backupTargets(root system.Root, stateDir string, crypt *backupcrypt.Store)
+ 		Journal:   unitJournal,
+ 		Providers: backupProviders(root),
+ 	}
++	if system.ContainerModeOn() {
++		m.Systemctl = nil
++		run := &backupSpawner{stateDir: stateDir}
++		m.Spawn, m.Active = run.start, run.active
++	}
++	return m
++}
++
++// backupSpawner is Back up now without systemd (container mode): this binary's `-backup create`
++// and then `-backup deliver` of the instance, as children under the daemon's own uid, one run at a
++// time.
++type backupSpawner struct {
++	stateDir string
++	busy     atomic.Bool
++}
++
++func (b *backupSpawner) active() bool { return b.busy.Load() }
++
++func (b *backupSpawner) start(instance string) error {
++	exe, err := os.Executable()
++	if err != nil {
++		return err
++	}
++	if !b.busy.CompareAndSwap(false, true) {
++		return backuptarget.ErrBusy
++	}
++	go func() {
++		defer b.busy.Store(false)
++		for _, step := range []string{"create", "deliver"} {
++			out, err := exec.Command(exe, backupFlag, step, instance, "--state-dir", b.stateDir).CombinedOutput()
++			if err != nil {
++				slog.Error("backup: "+step+" failed", "instance", instance, "err", err, "output", strings.TrimSpace(string(out)))
++				return
++			}
++		}
++	}()
++	return nil
+ }
+ 
+ // backupProviders answers the installed addons whose stored manifest declares backup.targets
+@@ -217,11 +255,11 @@ func backupMain(args []string) int {
+ 	}
+ 	// create is root's (createBackup.sh, the copies into the mounts); deliver is occulite's - as
+ 	// root it would leave root's files in the state directory
+-	if step == "create" && !priv.IsRoot() {
++	if step == "create" && !priv.IsRoot() && !system.ContainerModeOn() {
+ 		fmt.Fprintln(os.Stderr, "occulited -backup create: must run as root")
+ 		return 1
+ 	}
+-	if step == "deliver" && priv.IsRoot() {
++	if step == "deliver" && priv.IsRoot() && !system.ContainerModeOn() {
+ 		fmt.Fprintln(os.Stderr, "occulited -backup deliver: runs as occulite, not as root")
+ 		return 1
+ 	}
+@@ -269,7 +307,10 @@ func backupMain(args []string) int {
+ 	if step == "deliver" {
+ 		// occulited task 150: an addon target that uploads from a share reads it as root through
+ 		// the helper, as the daemon's listing and restore do (B-217); a directory as this process
+-		helper := priv.Client{Socket: DefaultHelperSocket}
++		var helper priv.Ops = priv.Client{Socket: DefaultHelperSocket}
++		if system.ContainerModeOn() {
++			helper = priv.Local{} // no helper: the share is the uid's own
++		}
+ 		p.ListLocal = func(ctx context.Context, t backuptarget.Target) ([]backuptarget.BackupFile, error) {
+ 			if !t.IsMount() {
+ 				return backuptarget.ListDir(t.Dir())
+diff --git a/cmd/occulited/main.go b/cmd/occulited/main.go
+index da2720f..09a9514 100644
+--- a/cmd/occulited/main.go
++++ b/cmd/occulited/main.go
+@@ -1228,7 +1228,7 @@ func run(opts daemonOptions) error {
+ 	if runner, ok := system.Priv.(system.BackupHookRunner); ok && root.HasSystemd() {
+ 		backupHooks.Runner = runner
+ 	}
+-	sysAPI := &httpapi.SystemAPI{ConfigFile: *cfgPath, Trust: trustStore, Root: root, Services: services, Log: logReader, Journal: journal, Timers: timers, Addons: lister, Manager: manager, Nav: scripts, Firmware: fw, OnFirmwareToggle: toggle, Catalog: cat, CatalogDaily: catalogDaily.Load, OnCatalogDaily: func(on bool) error {
++	sysAPI := &httpapi.SystemAPI{ConfigFile: *cfgPath, Trust: trustStore, Root: root, Services: services, Log: logReader, Journal: journal, Timers: timers, Addons: lister, Manager: manager, Restart: containerRestart(), Nav: scripts, Firmware: fw, OnFirmwareToggle: toggle, Catalog: cat, CatalogDaily: catalogDaily.Load, OnCatalogDaily: func(on bool) error {
+ 		catalogDaily.Store(on)
+ 		cfg.Catalog.Daily = &on
+ 		return config.Save(*cfgPath, cfg)
+@@ -2951,3 +2951,12 @@ func containerRoutes(mux http.Handler) http.Handler {
+ 	}
+ 	return httpapi.ContainerFilter(mux)
+ }
++
++// containerRestart is the restart after a restore or an import in the container mode: s6 exits
++// and the engine starts the container again. nil elsewhere (the add-on manager reboots).
++func containerRestart() func(context.Context) error {
++	if !system.ContainerModeOn() {
++		return nil
++	}
++	return system.ExitContainer(nil, "")
++}
+diff --git a/internal/backuptarget/manager.go b/internal/backuptarget/manager.go
+index fce080c..c51aa49 100644
+--- a/internal/backuptarget/manager.go
++++ b/internal/backuptarget/manager.go
+@@ -49,6 +49,12 @@ type Manager struct {
+ 	Container func() string
+ 	// Systemctl runs a read-only systemctl (show) as the daemon.
+ 	Systemctl func(ctx context.Context, args ...string) ([]byte, error)
++	// Spawn starts a run without systemd (the container mode): the create half and then the
++	// deliver half of the instance, in the background. nil = systemctl start of the create unit.
++	Spawn func(instance string) error
++	// Active says whether a run started by Spawn is still going; with Spawn set it replaces the
++	// units' ActiveState.
++	Active func() bool
+ 	// Journal answers a unit's last lines, for a mount's reason.
+ 	Journal func(unit string) string
+ 	// Root is the filesystem root the tools and /proc are under ("/" on a system).
+@@ -232,6 +238,13 @@ func parseMountinfo(r io.Reader, where string) (Mountinfo, bool) {
+ // running answers which targets have a run in progress: the units for their id, all and nightly.
+ func (m *Manager) running(ctx context.Context, ids []string) map[string]bool {
+ 	out := map[string]bool{}
++	if m.Spawn != nil {
++		busy := m.Active != nil && m.Active()
++		for _, id := range ids {
++			out[id] = busy
++		}
++		return out
++	}
+ 	if m.Systemctl == nil {
+ 		return out
+ 	}
+@@ -623,6 +636,9 @@ func (m *Manager) Start(ctx context.Context, instance string) error {
+ 	for _, t := range list {
+ 		ids = append(ids, t.ID)
+ 	}
++	if m.Spawn != nil {
++		ids = append(ids, "all") // one run at a time, whatever the targets
++	}
+ 	for _, busy := range m.running(ctx, ids) {
+ 		if busy {
+ 			return ErrBusy
+@@ -631,6 +647,9 @@ func (m *Manager) Start(ctx context.Context, instance string) error {
+ 	if m.BeforeRun != nil {
+ 		m.BeforeRun()
+ 	}
++	if m.Spawn != nil {
++		return m.Spawn(instance)
++	}
+ 	res, err := m.Helper().Run(ctx, "systemctl", []string{"start", "--no-block", fmt.Sprintf(CreateUnit, instance)}, nil)
+ 	if err != nil {
+ 		return err
+diff --git a/internal/backuptarget/spawn_test.go b/internal/backuptarget/spawn_test.go
+new file mode 100644
+index 0000000..f5cf6d8
+--- /dev/null
++++ b/internal/backuptarget/spawn_test.go
+@@ -0,0 +1,28 @@
++package backuptarget
++
++import (
++	"context"
++	"errors"
++	"testing"
++)
++
++// without systemd (the container mode) Start spawns the run itself and a run in progress is busy.
++func TestStartSpawnsWithoutSystemctl(t *testing.T) {
++	var spawned []string
++	active := false
++	m := &Manager{
++		Store:  &Store{Dir: t.TempDir()},
++		Helper: func() Helper { t.Fatal("the helper's systemctl was used"); return nil },
++		Spawn:  func(instance string) error { spawned = append(spawned, instance); active = true; return nil },
++		Active: func() bool { return active },
++	}
++	if err := m.Start(context.Background(), "all"); err != nil || len(spawned) != 1 || spawned[0] != "all" {
++		t.Fatalf("Start: %v %v", err, spawned)
++	}
++	if err := m.Start(context.Background(), "all"); err != nil && !errors.Is(err, ErrBusy) {
++		t.Fatalf("second Start: %v", err)
++	}
++	if len(spawned) != 1 {
++		t.Errorf("a second run was spawned: %v", spawned)
++	}
++}
+diff --git a/internal/httpapi/container.go b/internal/httpapi/container.go
+index f2287d0..c147f87 100644
+--- a/internal/httpapi/container.go
++++ b/internal/httpapi/container.go
+@@ -1,6 +1,7 @@
+ package httpapi
+ 
+ import (
++	"context"
+ 	"net/http"
+ 	"strings"
+ )
+@@ -33,7 +34,6 @@ var containerDropped = []struct {
+ 	{"/reboot", false}, {"/halt", false}, {"/factory-reset", false},
+ 	{"/radio/firmware", false},
+ 	{"/certificate", false}, {"/https", false},
+-	{"/backup/targets", false},
+ }
+ 
+ // ContainerHiddenPages are the System menu pages the web UI does not show in a container.
+@@ -65,3 +65,17 @@ func ContainerFilter(next http.Handler) http.Handler {
+ 		next.ServeHTTP(w, r)
+ 	})
+ }
++
++// canRestart says whether a restore or an import can have the system start again by itself: an
++// add-on manager reboots the box, in a container Restart ends the container's one supervisor and
++// the engine's restart policy starts it again.
++func (a *SystemAPI) canRestart() bool { return a.Manager != nil || a.Restart != nil }
++
++// restart is the reboot of a restore or import: the manager's, or in a container Restart. It
++// returns at once; the restart follows after the answer is on its way.
++func (a *SystemAPI) restart(ctx context.Context) error {
++	if a.Manager != nil {
++		return a.Manager.Reboot(ctx)
++	}
++	return a.Restart(ctx)
++}
+diff --git a/internal/httpapi/container_restart_test.go b/internal/httpapi/container_restart_test.go
+new file mode 100644
+index 0000000..2bd1cec
+--- /dev/null
++++ b/internal/httpapi/container_restart_test.go
+@@ -0,0 +1,78 @@
++package httpapi
++
++import (
++	"context"
++	"errors"
++	"os"
++	"path/filepath"
++	"testing"
++
++	"github.com/hobbyquaker/occulited/internal/bootexpect"
++	"github.com/hobbyquaker/occulited/internal/system"
++)
++
++// in the container mode a restore is staged as before and then restarts through Restart (the s6
++// exit) instead of a Manager's reboot; without either it only says to restart.
++func TestRestoreRestartsThroughRestart(t *testing.T) {
++	prepare := func(t *testing.T, g *bootRig) {
++		dir := filepath.Join(string(g.root), system.BackupDir)
++		_ = os.MkdirAll(dir, 0o755)
++		if err := os.WriteFile(filepath.Join(dir, "restore-1.sbk"), liteSBK(t), 0o644); err != nil {
++			t.Fatal(err)
++		}
++	}
++	const body = `{"confirm":true,"file":"restore-1.sbk"}`
++	t.Run("restart", func(t *testing.T) {
++		g := newBootRig(t, true)
++		g.api.Manager = nil
++		restarts := 0
++		g.api.Restart = func(context.Context) error { restarts++; return nil }
++		prepare(t, g)
++		st, out := g.do(t, "POST", "/restore/apply", body)
++		if st != 200 || out["rebooting"] != true || restarts != 1 {
++			t.Fatalf("%d %v restarts %d", st, out, restarts)
++		}
++		if p := g.marker(t); p == nil || p.Kind != bootexpect.KindRestore {
++			t.Errorf("marker %+v", p)
++		}
++	})
++	t.Run("restart fails", func(t *testing.T) {
++		g := newBootRig(t, true)
++		g.api.Manager = nil
++		g.api.Restart = func(context.Context) error { return errors.New("no s6") }
++		prepare(t, g)
++		st, out := g.do(t, "POST", "/restore/apply", body)
++		if st != 200 || out["rebooting"] != false {
++			t.Fatalf("%d %v", st, out)
++		}
++		if p := g.marker(t); p != nil {
++			t.Errorf("marker stayed: %+v", p)
++		}
++	})
++	t.Run("neither", func(t *testing.T) {
++		g := newBootRig(t, true)
++		g.api.Manager = nil
++		prepare(t, g)
++		if st, out := g.do(t, "POST", "/restore/apply", body); st != 200 || out["rebooting"] != false {
++			t.Fatalf("%d %v", st, out)
++		}
++	})
++}
++
++// ExitContainer asks s6 to exit, after the answer.
++func TestExitContainerRunsS6Svscanctl(t *testing.T) {
++	old := system.PowerDelay
++	system.PowerDelay = 0
++	defer func() { system.PowerDelay = old }()
++	got := make(chan []string, 1)
++	exit := system.ExitContainer(func(_ context.Context, name string, args ...string) ([]byte, error) {
++		got <- append([]string{name}, args...)
++		return nil, nil
++	}, "/run/service")
++	if err := exit(context.Background()); err != nil {
++		t.Fatal(err)
++	}
++	if c := <-got; len(c) != 3 || c[0] != "s6-svscanctl" || c[1] != "-t" || c[2] != "/run/service" {
++		t.Errorf("command %v", c)
++	}
++}
+diff --git a/internal/httpapi/container_test.go b/internal/httpapi/container_test.go
+index 2d81deb..1918568 100644
+--- a/internal/httpapi/container_test.go
++++ b/internal/httpapi/container_test.go
+@@ -44,7 +44,7 @@ func TestContainerRouteTable(t *testing.T) {
+ 		{"GET", "/api/system/v1/remote-access"}, {"PUT", "/api/system/v1/remote-access"}, {"GET", "/api/system/v1/services"},
+ 		{"POST", "/api/system/v1/hmsl/accept"}, {"GET", "/api/system/v1/storage"}, {"GET", "/api/system/v1/storage/writes"},
+ 		{"GET", "/api/auth/v1/state"}, {"POST", "/api/auth/v1/login"}, {"GET", "/api/rpc/v1/events"}, {"GET", "/api/meta/v1/version"},
+-		{"GET", "/api/system/v1/boottime"}, {"GET", "/api/system/v1/firewallx"}, {"GET", "/api/system/v1/backups"},
++		{"GET", "/api/system/v1/boottime"}, {"GET", "/api/system/v1/backup/targets"}, {"POST", "/api/system/v1/backup/run"}, {"GET", "/api/system/v1/firewallx"}, {"GET", "/api/system/v1/backups"},
+ 	} {
+ 		if ContainerRouteDropped(c.method, c.path) {
+ 			t.Errorf("%s %s is dropped, it should stay", c.method, c.path)
+@@ -54,7 +54,7 @@ func TestContainerRouteTable(t *testing.T) {
+ 		{"PUT", "/api/system/v1/network"}, {"GET", "/api/system/v1/network/ipv6"}, {"POST", "/api/system/v1/time/clock"},
+ 		{"GET", "/api/system/v1/firewall"}, {"PUT", "/api/system/v1/ssh"}, {"POST", "/api/system/v1/reboot"}, {"POST", "/api/system/v1/halt"},
+ 		{"POST", "/api/system/v1/factory-reset"}, {"GET", "/api/system/v1/radio/firmware"}, {"POST", "/api/system/v1/certificate/self-signed"},
+-		{"GET", "/api/system/v1/backup/targets"}, {"PUT", "/api/system/v1/backup/targets/x"}, {"GET", "/api/system/v1/system-update"},
++		{"GET", "/api/system/v1/system-update"},
+ 		{"GET", "/api/system/v1/journal"}, {"GET", "/api/system/v1/addons"}, {"GET", "/api/system/v1/hardware/hdmi"}, {"GET", "/api/system/v1/storage/usb"},
+ 		{"GET", "/api/system/v1/storage/shares"}, {"GET", "/api/system/v1/led"},
+ 	} {
+diff --git a/internal/httpapi/restoredevices.go b/internal/httpapi/restoredevices.go
+index a577fd2..d693873 100644
+--- a/internal/httpapi/restoredevices.go
++++ b/internal/httpapi/restoredevices.go
+@@ -357,13 +357,13 @@ func (a *SystemAPI) restoreImportDevices(w http.ResponseWriter, r *http.Request)
+ 		}
+ 	}
+ 	withCaller(r, a.trustLog()).Info("restore: paired devices imported, rebooting", "file", body.File, "bidcos_rf", res.Backup.BidCosRF.Devices, "hmip", res.Backup.HmIP.Devices, "wired", res.Backup.BidCosWired.Devices, "non_default_key", res.NonDefaultKey, "key_check", keyCheck, "target_key_replaced", res.TargetKeyReplaced, "copro_reset_dropped", res.CoproResetDropped, "hmip_module_changed", rec.HmIP.ModuleChanged, "hmip_from", rec.HmIP.FromSGTIN, "hmip_to", rec.HmIP.ToSGTIN, "aside", res.Aside)
+-	if a.Manager == nil {
++	if !a.canRestart() {
+ 		a.kickImportedHBRFETH(groups)
+ 		writeJSON(w, 200, map[string]any{"ok": true, "imported": res, "record": rec, "names": names, "groups": groups, "key_check": keyCheck, "rebooting": false, "message": "imported; reboot to apply it"})
+ 		return
+ 	}
+ 	a.markBoot(bootexpect.KindRestore)
+-	if err := a.Manager.Reboot(context.Background()); err != nil {
++	if err := a.restart(context.Background()); err != nil {
+ 		a.unmarkBoot()
+ 		a.kickImportedHBRFETH(groups)
+ 		writeJSON(w, 200, map[string]any{"ok": true, "imported": res, "record": rec, "names": names, "groups": groups, "key_check": keyCheck, "rebooting": false, "message": "imported, but the reboot did not start: " + err.Error()})
+diff --git a/internal/httpapi/system.go b/internal/httpapi/system.go
+index 376ab7c..390916c 100644
+--- a/internal/httpapi/system.go
++++ b/internal/httpapi/system.go
+@@ -139,9 +139,12 @@ type SystemAPI struct {
+ 	LogStreamPing time.Duration
+ 	Addons        AddonLister
+ 	Manager       AddonManager
+-	Nav           NavProvider
+-	Firmware      Firmware
+-	Catalog       Catalog
++	// Restart is the restart after a restore or an import where no Manager reboots the system: in
++	// the container mode it ends the container (system.ExitContainer), the engine starts it again.
++	Restart  func(ctx context.Context) error
++	Nav      NavProvider
++	Firmware Firmware
++	Catalog  Catalog
+ 	// DataStore is occulited's database file's setting (task 214); nil = the routes answer 501.
+ 	DataStore DataStore
+ 	// OnFirmwareToggle persists the switch (the config file); nil = memory only.
+@@ -2860,12 +2863,12 @@ func (a *SystemAPI) restoreApply(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	reqLog(r).Info("restore: backup staged for the next boot", "file", body.File, "force", body.Force, "key_backup", verdict.Backup, "key_system", verdict.System, "key_index", verdict.KeyIndex)
+-	if a.Manager == nil {
++	if !a.canRestart() {
+ 		writeJSON(w, 200, map[string]any{"ok": true, "output": out, "rebooting": false, "key_check": verdict, "message": "restore staged; reboot to apply it"})
+ 		return
+ 	}
+ 	a.markBoot(bootexpect.KindRestore)
+-	if err := a.Manager.Reboot(context.Background()); err != nil {
++	if err := a.restart(context.Background()); err != nil {
+ 		a.unmarkBoot()
+ 		writeJSON(w, 200, map[string]any{"ok": true, "output": out, "rebooting": false, "key_check": verdict, "message": "restore staged, but the reboot did not start: " + err.Error()})
+ 		return
+diff --git a/internal/system/containerexit.go b/internal/system/containerexit.go
+new file mode 100644
+index 0000000..4707d5b
+--- /dev/null
++++ b/internal/system/containerexit.go
+@@ -0,0 +1,26 @@
++package system
++
++import (
++	"context"
++	"time"
++)
++
++// ExitContainer is the restart of the container mode: it asks s6 to stop the services and exit
++// (s6-svscanctl -t on the scan directory), so the container ends and the engine's restart policy
++// starts it again. It returns at once; the exit follows after PowerDelay, so the answer of the route
++// that asked reaches the browser first. run nil = ExecRunner; scanDir empty = DefaultS6ScanDir.
++func ExitContainer(run Runner, scanDir string) func(context.Context) error {
++	if run == nil {
++		run = S6Services{}.run
++	}
++	if scanDir == "" {
++		scanDir = DefaultS6ScanDir
++	}
++	return func(context.Context) error {
++		go func() {
++			time.Sleep(PowerDelay)
++			_, _ = run(context.Background(), "s6-svscanctl", "-t", scanDir)
++		}()
++		return nil
++	}
++}

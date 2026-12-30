@@ -1,0 +1,29 @@
+rfbridge is free software under the GNU General Public License, version 2 or (at your
+option) any later version (SPDX-License-Identifier: GPL-2.0-or-later). The licence text is
+in the file LICENSE.
+
+rfbridge is a Go port of the radio transport and PTY shim of bmcond and follows the
+behaviour of the piVCCU kernel modules. Copyright notices:
+
+  Copyright (C) 2026 Dirk Tostmann <tostmann@gmail.com> and contributors (bmcond,
+  https://github.com/tostmann/bmcond, commit 0734b98130b885f7a2f3acaaa9bac7a95e41fb8e)
+
+  Copyright (C) 2025 Alexander Reinert (piVCCU, https://github.com/alexreinert/piVCCU,
+  kernel/hb_rf_eth.c, kernel/hb_rf_usb_2.c, kernel/generic_raw_uart.c, commit f0d1441)
+
+The notice of bmcond's LICENSE file, as found in the pinned source:
+
+  bmcond - GPL-2.0-or-later
+  Copyright (c) 2026 Dirk Tostmann <tostmann@gmail.com> and contributors.
+  This program is free software; you can redistribute it and/or modify it
+  under the terms of the GNU General Public License as published by the
+  Free Software Foundation; either version 2 of the License, or (at your
+  option) any later version.
+
+bmcond's LICENSE file holds this notice only, not the licence text. The licence text
+(GPL-2.0) in LICENSE is the one that Debian ships in /usr/share/common-licenses/GPL-2.
+
+The protocol facts the code uses come from bmcond, from piVCCU and from RFNETHM
+(https://github.com/tostmann/RFNETHM, GPL-2.0-or-later, commit 9092276). The fact IDs in
+code comments (S, M, P, U, E, D) refer to the radio protocol specification of the
+openccu-lite-container project.

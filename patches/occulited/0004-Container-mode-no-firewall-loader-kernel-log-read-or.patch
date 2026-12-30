@@ -1,0 +1,89 @@
+From 391e3959537037bdad2a527c75f6fddfca099fac Mon Sep 17 00:00:00 2001
+From: openccu-container <openccu-container@localhost>
+Date: Sun, 27 Dec 2026 16:30:07 +0100
+Subject: [PATCH 4/9] Container mode: no firewall loader, kernel-log read or
+ addon-parent check
+
+The container owns no netfilter, has no kernel log of its own and no addons; the goroutines and
+checks that logged a WARN or ERROR for that at start or every 30 s are skipped.
+---
+ cmd/occulited/main.go                   |  9 +++++++--
+ internal/system/container_quiet_test.go | 24 ++++++++++++++++++++++++
+ internal/system/storage.go              |  2 +-
+ 3 files changed, 32 insertions(+), 3 deletions(-)
+ create mode 100644 internal/system/container_quiet_test.go
+
+diff --git a/cmd/occulited/main.go b/cmd/occulited/main.go
+index 1e0fdd7..589e17f 100644
+--- a/cmd/occulited/main.go
++++ b/cmd/occulited/main.go
+@@ -1146,11 +1146,14 @@ func run(opts daemonOptions) error {
+ 		return nil
+ 	}}
+ 	system.FirewallChanged = func(ctx context.Context) {
++		if system.ContainerModeOn() {
++			return // the container owns no netfilter
++		}
+ 		if err := fwRules.Sync(context.WithoutCancel(ctx), false); err != nil {
+ 			log.Warn("firewall: following a change failed", "err", err)
+ 		}
+ 	}
+-	if *rootDir == "/" {
++	if *rootDir == "/" && !system.ContainerModeOn() {
+ 		if err := fwRules.Start(context.Background()); err != nil {
+ 			log.Error("firewall: the rules could not be loaded", "err", err)
+ 		}
+@@ -2640,7 +2643,9 @@ func firstBootLeftovers(root system.Root, services httpapi.ServiceManager, manag
+ 			log.Info("config directories: world-writable leftovers hardened", "dir", line.Dir, "entries", line.Entries)
+ 		}
+ 	}
+-	hardenAddonParents(root, log)
++	if !system.ContainerModeOn() { // the container has no addons: /usr/local is the uid's own volume
++		hardenAddonParents(root, log)
++	}
+ 	run, ran, err := root.RemoveLeftoversOnce(stateDir, settled, time.Now(), stop, reload)
+ 	switch {
+ 	case !ran && err == nil:
+diff --git a/internal/system/container_quiet_test.go b/internal/system/container_quiet_test.go
+new file mode 100644
+index 0000000..a0be280
+--- /dev/null
++++ b/internal/system/container_quiet_test.go
+@@ -0,0 +1,24 @@
++package system
++
++import (
++	"bytes"
++	"context"
++	"log/slog"
++	"testing"
++	"time"
++)
++
++// In container mode the kernel log is not read (a container has none of its own) and nothing is
++// logged about it.
++func TestStorageKernelLogQuietInContainer(t *testing.T) {
++	var buf bytes.Buffer
++	s := &Storage{Root: Root("/"), Log: slog.New(slog.NewTextHandler(&buf, nil))}
++	SetContainerMode(true)
++	defer SetContainerMode(false)
++	if lines, ok := s.kernelLines(context.Background(), time.Now()); lines != nil || ok {
++		t.Errorf("kernelLines = %v %v", lines, ok)
++	}
++	if buf.Len() != 0 {
++		t.Errorf("logged: %s", buf.String())
++	}
++}
+diff --git a/internal/system/storage.go b/internal/system/storage.go
+index 609bb08..69fecfa 100644
+--- a/internal/system/storage.go
++++ b/internal/system/storage.go
+@@ -892,7 +892,7 @@ func (s *Storage) kernelLines(ctx context.Context, now time.Time) ([]LogLine, bo
+ 	}
+ 	read := s.Kernel
+ 	if read == nil {
+-		if string(s.Root) != "/" {
++		if string(s.Root) != "/" || ContainerModeOn() { // a container has no kernel log of its own
+ 			return nil, false
+ 		}
+ 		read = s.readKernelLog

@@ -1,0 +1,6 @@
+#!/command/with-contenv sh
+# shared mode: multimacd is gone, so the slave connections of rfd and HMIPServer are hung up: restart both behind it
+[ "${OPENCCU_RADIO_MODE:-hmip}" = shared ] || exit 0
+rm -f /run/openccu/multimacd.state
+s6-svc -t /run/service/rfd /run/service/hmipserver
+exit 0

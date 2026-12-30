@@ -1,0 +1,153 @@
+# Release promotion.
+#
+# Pushing a plain `<version>` tag is how a maintainer SIGNALS "cut a release":
+#   - `<version>`          3 components, for example `3.0.2`: release that openccu-lite version.
+#   - `<version>.<n>`      4 components, for example `3.0.2.1`: an image-only re-release of an already released
+# openccu-lite version
+#                          (the 4th component is a nudge and is not part of the openccu-lite version).
+# The signal is never built. This workflow decides which `<version>-r<n>` RELEASE tag to create (build/scripts/plan-
+# release-tags.sh)
+# and pushes it; that push triggers build-publish.yml, which builds and publishes. This workflow only decides and
+# tags.
+#
+# A release affects only the version the signal names: it gets `<version>-r<highest+1>`, or `<version>-r1` when it has
+# no release tag
+# yet (for example only `<version>-dev-r<n>` tags). Other versions are not touched; keeping the newest versions on a
+# current Debian
+# base is base-refresh.yml's job. The openccu-lite tag v<version> must exist, or no tag is created.
+#
+# TOKEN: the tags are pushed with the RELEASE_PAT secret so that build-publish.yml is triggered (a tag pushed with the
+# default
+# GITHUB_TOKEN does not trigger other workflows). Without RELEASE_PAT the tag is still created and the job warns that
+# the build does
+# not start by itself.
+name: release-promote
+on:
+  push:
+    tags:
+      # Plain release-signal tags only: 3 or 4 numeric components, no `-r` or `-dev-r` suffix (those are built by
+      # build-publish.yml).
+      # `-` is not in these patterns, so a pre-release tag such as 3.1.0-beta.1 never starts this workflow.
+      - '[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, for example 3.0.2 (or 3.0.2.1). Only this version gets a new release tag.'
+        type: string
+        required: true
+      dry_run:
+        description: 'Only report which release tag would be created; do not push.'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  promote:
+    name: Promote the signalled version to a new release revision
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout (full history and tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          # Push as the PAT so build-publish is triggered; fall back to the default token (tag created, build not
+          # triggered).
+          token: ${{ secrets.RELEASE_PAT || github.token }}
+      - name: Plan and create the release tag
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          HAS_PAT: ${{ secrets.RELEASE_PAT != '' }}
+          # A tag push: the pushed tag. A manual run: the `version` input. Either way it names the one version to
+          # release.
+          SIGNAL: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "${SIGNAL}" =~ ^[0-9]+\.[0-9]+\.[0-9]+- ]]; then
+            echo "::error title=Pre-release signal::'${SIGNAL}' is a pre-release version;" \
+              "pre-release versions are dev-only. Push <version>-dev-r<n> instead."
+            exit 1
+          fi
+          echo "Release signal: '${SIGNAL}'."
+          # the signal reduced to the openccu-lite version, and a check that openccu-lite has that version (exit 4
+          # names the tag)
+          signal_version() {
+            CHECK_LIB=1 bash -c 'source build/scripts/plan-release-tags.sh; signal_version "$1"' _ "$1"
+          }
+          version="$(signal_version "${SIGNAL}")" || {
+            echo "::error title=Bad signal::'${SIGNAL}' is not a release signal." \
+              "Expected <version> (3.0.2) or <version>.<n> (3.0.2.1)."
+            exit 1
+          }
+          build/scripts/check-lite-tag.sh "${version}"
+          mapfile -t all_tags < <(git tag --list)
+          mapfile -t planned < <(build/scripts/plan-release-tags.sh "${SIGNAL}" "${all_tags[@]}")
+          if [[ ${#planned[@]} -eq 0 ]]; then
+            echo "::error title=No release planned::plan-release-tags.sh produced no tag for '${SIGNAL}'."
+            exit 1
+          fi
+          echo "Planned release tags: ${planned[*]}"
+          for tag in "${planned[@]}"; do
+            if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+              # plan-release-tags.sh computes highest+1, so this should not happen; never clobber an existing tag.
+              echo "::warning title=Tag exists::'${tag}' already exists; skipping."
+              continue
+            fi
+            if [[ "${DRY_RUN}" == "true" ]]; then
+              echo "DRY RUN: would create and push tag '${tag}'."
+              continue
+            fi
+            echo "Creating release tag '${tag}'."
+            git tag "${tag}"
+            git push origin "refs/tags/${tag}"
+            if [[ "${HAS_PAT}" != "true" ]]; then
+              echo "::warning title=build-publish not triggered::Tag '${tag}' was pushed with the" \
+                "default GITHUB_TOKEN," \
+                "which does not trigger build-publish. Configure a RELEASE_PAT secret (contents: write)" \
+                "so the release builds by itself, or run build-publish by hand."
+            fi
+          done
+      - name: Create a GitHub Release for the signal tag
+        # A GitHub Release belongs to the plain `<version>` (or `<version>.<n>`) signal tag the maintainer pushed, not
+        # to the per-revision `<version>-r<n>` image tags (those are cut on every rebuild and base refresh). The notes
+        # come from CHANGELOG.md (see below). Only on a real signal-tag push (not a manual run). Idempotent: an
+        # existing release is left alone.
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNAL_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "${SIGNAL_TAG}" >/dev/null 2>&1; then
+            echo "GitHub Release '${SIGNAL_TAG}' already exists; leaving it unchanged."
+            exit 0
+          fi
+          # Release notes come from the CHANGELOG section for this exact tag (`## [3.0.3.1]`), else from the
+          # 3-component <version> section (`## [3.0.3]`), else gh's generated notes. Same rule as
+          # ioBroker.container-image.
+          extract_section() {
+            awk -v ver="$1" '
+              $0 == "## [" ver "]" || index($0, "## [" ver "] ") == 1 { grab=1; next }
+              grab && /^## / { exit }
+              grab { print }
+            ' CHANGELOG.md
+          }
+          changelog_version="$(printf '%s' "${SIGNAL_TAG}" | cut -d. -f1-3)"
+          notes_file="$(mktemp)"
+          release_args=(--title "${SIGNAL_TAG}" --verify-tag)
+          if extract_section "${SIGNAL_TAG}" > "${notes_file}" && [[ -s "${notes_file}" ]]; then
+            echo "Using CHANGELOG section for exact tag '${SIGNAL_TAG}' as release notes."
+            release_args+=(--notes-file "${notes_file}")
+          elif [[ "${changelog_version}" != "${SIGNAL_TAG}" ]] \
+               && extract_section "${changelog_version}" > "${notes_file}" \
+               && [[ -s "${notes_file}" ]]; then
+            echo "No section for '${SIGNAL_TAG}'; using CHANGELOG section for '${changelog_version}'."
+            release_args+=(--notes-file "${notes_file}")
+          else
+            echo "No CHANGELOG section for '${SIGNAL_TAG}' or '${changelog_version}'; using auto-generated notes."
+            release_args+=(--generate-notes)
+          fi
+          echo "Creating GitHub Release '${SIGNAL_TAG}'."
+          gh release create "${SIGNAL_TAG}" "${release_args[@]}"

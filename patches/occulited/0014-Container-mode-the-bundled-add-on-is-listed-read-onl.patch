@@ -1,0 +1,337 @@
+From 85b9a43a23b7215828f9caa5aa21480e94648c0e Mon Sep 17 00:00:00 2001
+From: openccu-container <openccu-container@localhost>
+Date: Wed, 30 Dec 2026 11:28:17 +0100
+Subject: [PATCH] Container mode: the bundled add-on is listed read-only
+
+GET /addons and an add-on's images stay (every other route below /addons is still 501
+not-in-container); the list takes Running and the pid from the add-on's s6 service. The shell keeps
+the Addons tab and dropdown, hides the add-on manager's links, and sends the add-on manager and
+catalogue pages back to the start page.
+---
+ cmd/occulited/main.go                   |   4 +-
+ internal/httpapi/container.go           |  15 ++++
+ internal/httpapi/container_test.go      |   6 +-
+ internal/system/containeraddons.go      |  41 +++++++++
+ internal/system/containeraddons_test.go | 112 ++++++++++++++++++++++++
+ internal/ui/container_test.go           |  10 ++-
+ internal/ui/ui.go                       |  18 +++-
+ 7 files changed, 198 insertions(+), 8 deletions(-)
+ create mode 100644 internal/system/containeraddons.go
+ create mode 100644 internal/system/containeraddons_test.go
+
+diff --git a/cmd/occulited/main.go b/cmd/occulited/main.go
+index c5afc02..3fbcfb1 100644
+--- a/cmd/occulited/main.go
++++ b/cmd/occulited/main.go
+@@ -628,7 +628,9 @@ func run(opts daemonOptions) error {
+ 		log.Info("init: systemd detected - services through systemctl, log through journald")
+ 	} else if system.ContainerModeOn() {
+ 		services = system.S6Services{}
+-		log.Info("init: container mode - services through s6 (s6-svstat, s6-svc), no addons")
++		// the image's bundled add-on (the Homematic Manager) is listed read-only, its state is s6's
++		lister = system.ContainerAddons{Scripts: scripts, S6: system.S6Services{}}
++		log.Info("init: container mode - services through s6 (s6-svstat, s6-svc), the bundled add-on listed read-only, no add-on manager")
+ 	} else {
+ 		log.Warn("init: no systemd - development mode: services and addons are read-only (no init control, no install or removal)")
+ 	}
+diff --git a/internal/httpapi/container.go b/internal/httpapi/container.go
+index c147f87..680f15a 100644
+--- a/internal/httpapi/container.go
++++ b/internal/httpapi/container.go
+@@ -39,6 +39,18 @@ var containerDropped = []struct {
+ // ContainerHiddenPages are the System menu pages the web UI does not show in a container.
+ var ContainerHiddenPages = []string{"/system/firewall", "/system/certificates", "/system/hardware", "/system/storage", "/system/log"}
+ 
++// containerAddonRead says whether the request is one of the two reads of the installed add-ons that
++// stay in a container: the list (GET /addons) and an add-on's image (GET /addons/{id}/images/{kind}).
++// The container reports the image's bundled add-on, the Homematic Manager, read-only; every other
++// route below /addons (install, update, uninstall, enable, disable, policy, updates) stays dropped.
++func containerAddonRead(rest string) bool {
++	if rest == "/addons" {
++		return true
++	}
++	parts := strings.Split(strings.TrimPrefix(rest, "/addons/"), "/")
++	return strings.HasPrefix(rest, "/addons/") && len(parts) == 3 && parts[0] != "" && parts[1] == "images" && parts[2] != ""
++}
++
+ // ContainerRouteDropped says whether the request is one the container mode does not offer.
+ func ContainerRouteDropped(method, path string) bool {
+ 	rest, ok := strings.CutPrefix(path, containerBase)
+@@ -46,6 +58,9 @@ func ContainerRouteDropped(method, path string) bool {
+ 		return false
+ 	}
+ 	read := method == http.MethodGet || method == http.MethodHead
++	if read && containerAddonRead(rest) {
++		return false
++	}
+ 	for _, d := range containerDropped {
+ 		if (rest == d.prefix || strings.HasPrefix(rest, d.prefix+"/") || strings.HasPrefix(rest, d.prefix+":")) && !(d.readOK && read) {
+ 			return true
+diff --git a/internal/httpapi/container_test.go b/internal/httpapi/container_test.go
+index 1918568..a6eed31 100644
+--- a/internal/httpapi/container_test.go
++++ b/internal/httpapi/container_test.go
+@@ -26,7 +26,7 @@ func TestContainerRouteTable(t *testing.T) {
+ 				// every method of a registered route below a dropped prefix is dropped
+ 				method, _, _ := strings.Cut(p, " ")
+ 				want := !(d.readOK && method == "GET")
+-				if got := ContainerRouteDropped(method, strings.NewReplacer("{id}", "x", "{kind}", "k").Replace(path)); got != want && !d.readOK {
++				if got := ContainerRouteDropped(method, strings.NewReplacer("{id}", "x", "{kind}", "k").Replace(path)); got != want && !d.readOK && !(method == "GET" && containerAddonRead(rest)) {
+ 					t.Errorf("%s: dropped = %v", p, got)
+ 				}
+ 			}
+@@ -44,7 +44,7 @@ func TestContainerRouteTable(t *testing.T) {
+ 		{"GET", "/api/system/v1/remote-access"}, {"PUT", "/api/system/v1/remote-access"}, {"GET", "/api/system/v1/services"},
+ 		{"POST", "/api/system/v1/hmsl/accept"}, {"GET", "/api/system/v1/storage"}, {"GET", "/api/system/v1/storage/writes"},
+ 		{"GET", "/api/auth/v1/state"}, {"POST", "/api/auth/v1/login"}, {"GET", "/api/rpc/v1/events"}, {"GET", "/api/meta/v1/version"},
+-		{"GET", "/api/system/v1/boottime"}, {"GET", "/api/system/v1/backup/targets"}, {"POST", "/api/system/v1/backup/run"}, {"GET", "/api/system/v1/firewallx"}, {"GET", "/api/system/v1/backups"},
++		{"GET", "/api/system/v1/addons"}, {"GET", "/api/system/v1/addons/hmm/images/icon"}, {"GET", "/api/system/v1/boottime"}, {"GET", "/api/system/v1/backup/targets"}, {"POST", "/api/system/v1/backup/run"}, {"GET", "/api/system/v1/firewallx"}, {"GET", "/api/system/v1/backups"},
+ 	} {
+ 		if ContainerRouteDropped(c.method, c.path) {
+ 			t.Errorf("%s %s is dropped, it should stay", c.method, c.path)
+@@ -55,7 +55,7 @@ func TestContainerRouteTable(t *testing.T) {
+ 		{"GET", "/api/system/v1/firewall"}, {"PUT", "/api/system/v1/ssh"}, {"POST", "/api/system/v1/reboot"}, {"POST", "/api/system/v1/halt"},
+ 		{"POST", "/api/system/v1/factory-reset"}, {"GET", "/api/system/v1/radio/firmware"}, {"POST", "/api/system/v1/certificate/self-signed"},
+ 		{"GET", "/api/system/v1/system-update"},
+-		{"GET", "/api/system/v1/journal"}, {"GET", "/api/system/v1/addons"}, {"GET", "/api/system/v1/hardware/hdmi"}, {"GET", "/api/system/v1/storage/usb"},
++		{"GET", "/api/system/v1/journal"}, {"POST", "/api/system/v1/addons/hmm/uninstall"}, {"POST", "/api/system/v1/addons/install"}, {"POST", "/api/system/v1/addons/hmm/disable"}, {"POST", "/api/system/v1/addons/hmm/enable"}, {"GET", "/api/system/v1/addons/hmm/update"}, {"GET", "/api/system/v1/addons/updates"}, {"GET", "/api/system/v1/addons/stream"}, {"GET", "/api/system/v1/addons/hmm/policy"}, {"PUT", "/api/system/v1/addons"}, {"GET", "/api/system/v1/addons/hmm/images"}, {"GET", "/api/system/v1/addons/hmm/images/icon/x"}, {"POST", "/api/system/v1/addonctl"}, {"GET", "/api/system/v1/catalog"}, {"GET", "/api/system/v1/hardware/hdmi"}, {"GET", "/api/system/v1/storage/usb"},
+ 		{"GET", "/api/system/v1/storage/shares"}, {"GET", "/api/system/v1/led"},
+ 	} {
+ 		if !ContainerRouteDropped(c.method, c.path) {
+diff --git a/internal/system/containeraddons.go b/internal/system/containeraddons.go
+new file mode 100644
+index 0000000..fa4dcf6
+--- /dev/null
++++ b/internal/system/containeraddons.go
+@@ -0,0 +1,41 @@
++package system
++
++import (
++	"context"
++	"path/filepath"
++	"time"
++)
++
++// ContainerAddons is the add-on list of the container mode. The container has no add-on manager:
++// the image bundles one add-on, the Homematic Manager, and reports it the way the appliance's
++// installer leaves it (an rc.d entry whose `info` names it, its stored manifest and images, the
++// lighttpd rule). The list is the rc.d layer's (AddonScripts); what only a supervisor can say, whether
++// the add-on runs and its process, is s6's: the add-on's service in the scan directory has the add-on's id.
++type ContainerAddons struct {
++	Scripts AddonScripts
++	S6      S6Services
++}
++
++// ListAddons is AddonScripts.ListAddons with Running and PID of every add-on that has an s6
++// service of its id; an add-on without one stays as the rc.d layer left it (not running).
++func (c ContainerAddons) ListAddons(ctx context.Context) ([]Addon, error) {
++	list, err := c.Scripts.ListAddons(ctx)
++	if err != nil {
++		return list, err
++	}
++	cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
++	defer cancel()
++	for i := range list {
++		if !list[i].Enabled || !fileExists(filepath.Join(c.S6.scanDir(), list[i].ID)) {
++			continue
++		}
++		out, err := c.S6.run(cctx, "s6-svstat", filepath.Join(c.S6.scanDir(), list[i].ID))
++		if err != nil {
++			continue
++		}
++		if st, perr := parseS6Svstat(string(out)); perr == nil {
++			list[i].Running, list[i].PID = st.Up, st.PID
++		}
++	}
++	return list, nil
++}
+diff --git a/internal/system/containeraddons_test.go b/internal/system/containeraddons_test.go
+new file mode 100644
+index 0000000..8726177
+--- /dev/null
++++ b/internal/system/containeraddons_test.go
+@@ -0,0 +1,112 @@
++package system
++
++import (
++	"context"
++	"os"
++	"path/filepath"
++	"testing"
++)
++
++// hmmManifest is the Homematic Manager package's openccu-lite.json (4.0.1) as the container stores
++// it: without ui.settings_url, the settings page (settings.cgi) is not part of the image.
++const hmmManifest = `{
++  "format": 1, "id": "hmm", "name": "Homematic Manager",
++  "description": {"de": "Geräte anlernen", "en": "Pair and configure devices"},
++  "homepage": "https://github.com/hobbyquaker/homematic-manager", "licence": "AGPL-3.0-or-later",
++  "requires": {"architectures": ["armv7l", "aarch64", "x86_64"]},
++  "ui": {"icon": "hmm/www/icon.png", "session_header": true},
++  "runtime": {"daemon": true, "needs": ["rfd", "hmipserver"], "start": "early", "api_scopes": ["rpc:admin"], "data_dirs": ["/usr/local/hmm"]}
++}`
++
++const hmmRule = `$HTTP["url"] == "/addons/hmm" {
++    url.redirect = ("^/addons/hmm$" => "/addons/hmm/")
++}
++$HTTP["url"] =~ "^/addons/hmm/" {
++    proxy.server = ("" => (("host" => "127.0.0.1", "port" => 8090)))
++    proxy.header = ("upgrade" => "enable")
++}
++`
++
++// png1 is a 1x1 PNG.
++var png1 = []byte{0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 'I', 'H', 'D', 'R', 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89,
++	0, 0, 0, 0x0d, 'I', 'D', 'A', 'T', 0x78, 0x9c, 0x63, 0xf8, 0xff, 0xff, 0x3f, 0, 5, 0xfe, 2, 0xfe, 0xa7, 0x35, 0x81, 0x84, 0, 0, 0, 0, 'I', 'E', 'N', 'D', 0xae, 0x42, 0x60, 0x82}
++
++// The container reports its bundled add-on the way the appliance's installer leaves it: the rc.d
++// entry's info, the stored manifest and image, the lighttpd rule; the state is s6's.
++func TestContainerAddonsBundledManager(t *testing.T) {
++	r := fakeRoot(t)
++	w := func(p, body string, mode os.FileMode) {
++		t.Helper()
++		full := r.join(p)
++		_ = os.MkdirAll(filepath.Dir(full), 0o755)
++		if err := os.WriteFile(full, []byte(body), mode); err != nil {
++			t.Fatal(err)
++		}
++	}
++	w("/usr/local/etc/config/rc.d/hmm", "#!/bin/sh\ncase \"$1\" in info)\necho 'Info: <div>Homematic Manager</div>'\necho 'Name: Homematic Manager'\necho 'Version: 4.0.1'\necho 'Operations:'\n;; esac\n", 0o755)
++	w("/usr/local/addons/hmm/VERSION", "4.0.1\n", 0o644)
++	w(AddonPolicyDir+"/hmm"+AddonManifestSuffix, hmmManifest, 0o644)
++	w(AddonPolicyDir+"/hmm"+AddonImageInfix+"icon", string(png1), 0o644)
++	w("/usr/local/etc/config/lighttpd/hmm.conf", hmmRule, 0o644)
++	w("/usr/local/etc/config/hm_addons.cfg", "hmm {CONFIG_DESCRIPTION {en {<li>Configure devices</li>}} ID hmm CONFIG_NAME {Homematic Manager}}\n", 0o644)
++
++	stat, _ := fakeS6(t)
++	if err := os.WriteFile(filepath.Join(stat, "hmm"), []byte("up (pid 4242 pgid 4242) 12 seconds, ready 11 seconds\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	scan := t.TempDir()
++	if err := os.Mkdir(filepath.Join(scan, "hmm"), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	c := ContainerAddons{Scripts: AddonScripts{Root: r}, S6: S6Services{ScanDir: scan}}
++	list, err := c.ListAddons(context.Background())
++	if err != nil {
++		t.Fatalf("ListAddons: %v", err)
++	}
++	find := func(list []Addon) Addon {
++		for _, a := range list {
++			if a.ID == "hmm" {
++				return a
++			}
++		}
++		t.Fatalf("hmm is not listed: %v", list)
++		return Addon{}
++	}
++	a := find(list)
++	if a.ID != "hmm" || a.Name != "Homematic Manager" || a.Version != "4.0.1" || !a.Enabled || !a.Directory || !a.Running || a.PID != 4242 {
++		t.Errorf("addon: %+v", a)
++	}
++	if len(a.Operations) != 0 || a.ConfigURL != "" || a.Update != "" || (a.Settings != nil && a.Settings.ConfigURL != "") {
++		t.Errorf("a read-only add-on offers no operation, settings page or update check: %+v", a)
++	}
++	if a.Settings == nil || a.Settings.Name != "Homematic Manager" || a.Settings.Description["en"] != "<li>Configure devices</li>" {
++		t.Errorf("hm_addons.cfg entry: %+v", a.Settings)
++	}
++	if a.RegaDependent || a.BinaryIncompatible {
++		t.Errorf("verdicts: %+v", a)
++	}
++	if k := r.AddonImageKinds("hmm"); len(k) != 1 || k[0] != "icon" {
++		t.Errorf("image kinds: %v", k)
++	}
++	if b, _, err := r.AddonImage("hmm", "icon"); err != nil || len(b) != len(png1) {
++		t.Errorf("image: %d bytes, %v", len(b), err)
++	}
++	if m := r.ReadAddonManifest("hmm"); m == nil || !m.UI.SessionHeader || m.Name.In("en") != "Homematic Manager" {
++		t.Errorf("manifest: %+v", m)
++	}
++	nav := c.Scripts.NavEntries(context.Background())
++	if len(nav) != 1 || nav[0].ID != "hmm" || nav[0].Addon != "hmm" || nav[0].Href != "/addons/hmm/" || nav[0].Source != "addon" || nav[0].Target != "iframe" {
++		t.Errorf("nav: %+v", nav)
++	}
++	if names := r.InstalledAddonNames(); names["hmm"] != "Homematic Manager" {
++		t.Errorf("installed names: %v", names)
++	}
++	// the service is down: the add-on is listed, not running
++	if err := os.WriteFile(filepath.Join(stat, "hmm"), []byte("down (exitcode 1) 5 seconds, ready 5 seconds\n"), 0o644); err != nil {
++		t.Fatal(err)
++	}
++	list, _ = c.ListAddons(context.Background())
++	if a := find(list); a.Running || a.PID != 0 {
++		t.Errorf("down: %+v", a)
++	}
++}
+diff --git a/internal/ui/container_test.go b/internal/ui/container_test.go
+index c939e72..a3be390 100644
+--- a/internal/ui/container_test.go
++++ b/internal/ui/container_test.go
+@@ -33,7 +33,7 @@ func TestContainerCSSInjected(t *testing.T) {
+ 	css := rec.Body.String()
+ 	if rec.Code != 200 || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/css") ||
+ 		!strings.Contains(css, `a.ol-sysrow[href="/system/firewall"]{display:none !important}`) ||
+-		!strings.Contains(css, ".ol-addonsbtn") || strings.Contains(css, `/system/"x`) {
++		strings.Contains(css, ".ol-addonsbtn") || !strings.Contains(css, `a.ol-menuitem-dotted[href="/addons"]`) || !strings.Contains(css, `a.ol-newtab[href^="/addons?addon="]`) || strings.Contains(css, `/system/"x`) {
+ 		t.Errorf("css: %d %q", rec.Code, css)
+ 	}
+ 	// a missing static file is still a 404
+@@ -42,4 +42,12 @@ func TestContainerCSSInjected(t *testing.T) {
+ 	if rec.Code != 404 {
+ 		t.Errorf("missing png: %d", rec.Code)
+ 	}
++	// the add-on manager's and the catalogue's pages go back to the start page
++	for _, p := range []string{"/addons", "/catalog", "/catalog/x", "/addon-settings/hmm"} {
++		rec = httptest.NewRecorder()
++		h.ServeHTTP(rec, httptest.NewRequest("GET", p, nil))
++		if rec.Code != 302 || rec.Header().Get("Location") != "/" {
++			t.Errorf("%s: %d %q", p, rec.Code, rec.Header().Get("Location"))
++		}
++	}
+ }
+diff --git a/internal/ui/ui.go b/internal/ui/ui.go
+index dc24db5..9324152 100644
+--- a/internal/ui/ui.go
++++ b/internal/ui/ui.go
+@@ -66,8 +66,8 @@ func setPolicy(w http.ResponseWriter) {
+ 
+ // HideLinks are System menu paths (/system/<page>) the shell does not show. Set before Handler
+ // is called, by the container mode only: the shell's index.html then carries one more stylesheet
+-// (ContainerCSSPath) that hides those menu entries, the Addons tab and the power menu's reboot and
+-// halt entries. The pages stay reachable by URL, their API answers 501 not-in-container. The
++// (ContainerCSSPath) that hides those menu entries, the add-on manager's links and the power menu's
++// reboot and halt entries. The pages stay reachable by URL, their API answers 501 not-in-container. The
+ // built bundle is not touched.
+ var HideLinks []string
+ 
+@@ -80,7 +80,13 @@ func ContainerCSS(links []string) string {
+ 	for _, l := range links {
+ 		b.WriteString(`a.ol-sysrow[href="` + strings.NewReplacer(`"`, "", `\`, "").Replace(l) + `"]{display:none !important}` + "\n")
+ 	}
+-	b.WriteString(".ol-addonsbtn{display:none !important}\n")
++	// the Addons tab and its dropdown stay: the container reports its bundled add-on (the Homematic
++	// Manager) as an installed add-on, as the appliance does. What manages add-ons does not: the
++	// footer link to the add-on manager and the gear of a row that has no settings page of its own
++	// (it leads there) are invisible, and so is the separator above the footer.
++	b.WriteString(`.ol-addonpop a.ol-menuitem-dotted[href="/addons"]{display:none !important}` + "\n")
++	b.WriteString(`.ol-addonpop .ol-menusep:has(+ a.ol-menuitem-dotted[href="/addons"]){display:none !important}` + "\n")
++	b.WriteString(`.ol-addonpop a.ol-newtab[href^="/addons?addon="]{visibility:hidden !important}` + "\n")
+ 	b.WriteString(`.ol-poweritem:not([data-action="logout"]),.ol-powersep{display:none !important}` + "\n")
+ 	return b.String()
+ }
+@@ -117,6 +123,12 @@ func Handler() http.Handler {
+ 			p = "index.html"
+ 		}
+ 		if len(hide) > 0 {
++			// the add-on manager and the catalogue are not offered: the pages go back to the start
++			// page (the menu has no link to them; this is for a typed address or a bookmark)
++			if p == "addons" || p == "catalog" || strings.HasPrefix(p, "catalog/") || strings.HasPrefix(p, "addon-settings/") {
++				http.Redirect(w, r, "/", http.StatusFound)
++				return
++			}
+ 			if "/"+p == ContainerCSSPath {
+ 				w.Header().Set("Content-Type", "text/css; charset=utf-8")
+ 				w.Header().Set("Cache-Control", "no-store")
+-- 
+2.53.0
+

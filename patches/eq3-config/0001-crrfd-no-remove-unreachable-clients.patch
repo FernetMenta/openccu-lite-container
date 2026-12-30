@@ -1,0 +1,23 @@
+Do not set Legacy.RemoveUnreachableClients in the crRFD.conf template.
+
+OpenCCU-Base 3.89.16 sets Legacy.RemoveUnreachableClients=false so that ReGaHss
+keeps its HmIP states. This container has no ReGaHss, and a client that is gone
+(adapter restart, container stopped) would stay registered and get every event
+again, holding the sender up. With the line commented out HMIPServer's own
+default applies: a client is removed after 3 failed calls in a row. openccu-lite
+does the same (board/lite/hmip-clients-guard.sh).
+
+Applied by build/lib/eq3-split.sh (Dockerfile stage eq3-split) to etc/config_templates/crRFD.conf (patch -p1).
+HMSL 2.0 clause 3.2: this change is published in this repository.
+---
+--- a/etc/config_templates/crRFD.conf
++++ b/etc/config_templates/crRFD.conf
+@@ -18,7 +18,7 @@
+ Legacy.Parameter.Definition.File=/opt/HmIP/legacy-parameter-definition.config
+ # keep a registered XML-RPC client after 3 failed calls in a row: ReGaHss does
+ # not get any state of the HmIP devices any more once it is removed
+-Legacy.RemoveUnreachableClients=false
++#Legacy.RemoveUnreachableClients=false
+ Legacy.AddressPrefix=3014F711A0
+ Legacy.SwitchTypeAndSubtype=true
+ Legacy.HandlersFilename=/var/LegacyService.handlers

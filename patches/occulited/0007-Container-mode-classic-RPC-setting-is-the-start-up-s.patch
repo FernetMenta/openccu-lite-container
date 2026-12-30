@@ -1,0 +1,216 @@
+From 71d6bc51d0c3c489c71cdec47de83a90d3bacc40 Mon Sep 17 00:00:00 2001
+From: openccu-container <openccu-container@localhost>
+Date: Sun, 27 Dec 2026 16:51:52 +0100
+Subject: [PATCH 7/9] Container mode: classic RPC setting is the start-up
+ switch, lighttpd restarts go to s6
+
+GET remote-access reports the plain marker and never TLS, PUT classic and the classic password
+answer 501 not-in-container, and every reload or restart of lighttpd that stays reachable uses s6-svc.
+---
+ internal/httpapi/container_classic_test.go | 52 ++++++++++++++++++++++
+ internal/httpapi/remoteaccess.go           | 10 +++++
+ internal/system/classicrpc.go              |  8 ++--
+ internal/system/https.go                   |  4 +-
+ internal/system/ingress.go                 |  8 +++-
+ internal/system/s6services.go              |  6 +++
+ internal/system/s6services_test.go         | 22 +++++++++
+ 7 files changed, 104 insertions(+), 6 deletions(-)
+ create mode 100644 internal/httpapi/container_classic_test.go
+
+diff --git a/internal/httpapi/container_classic_test.go b/internal/httpapi/container_classic_test.go
+new file mode 100644
+index 0000000..5e6f49c
+--- /dev/null
++++ b/internal/httpapi/container_classic_test.go
+@@ -0,0 +1,52 @@
++package httpapi
++
++import (
++	"net/http/httptest"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++
++	"github.com/hobbyquaker/occulited/internal/system"
++)
++
++// in the container mode the classic RPC part of remote access reports the marker (plain) and never
++// TLS, and a change answers 501 not-in-container.
++func TestClassicRPCInContainer(t *testing.T) {
++	root := fakeRoot(t)
++	marker := filepath.Join(string(root), system.ClassicRPCPlainMarker)
++	if err := os.MkdirAll(filepath.Dir(marker), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	for _, m := range []string{system.ClassicRPCPlainMarker, system.ClassicRPCTLSMarker} {
++		if err := os.WriteFile(filepath.Join(string(root), m), nil, 0o644); err != nil {
++			t.Fatal(err)
++		}
++	}
++	a := &SystemAPI{Root: root, ClassicRPC: &system.ClassicRPCConfig{Root: root}}
++
++	if c := root.ReadClassicRPC(); !c.Plain || !c.TLS {
++		t.Fatalf("outside the container: %+v", c)
++	}
++	system.SetContainerMode(true)
++	defer system.SetContainerMode(false)
++	if c := root.ReadClassicRPC(); !c.Plain || c.TLS {
++		t.Errorf("container: plain %v tls %v", c.Plain, c.TLS)
++	}
++	if v := a.remoteAccessView(); !v.Classic.Plain || v.Classic.TLS {
++		t.Errorf("view: %+v", v.Classic)
++	}
++	rec := httptest.NewRecorder()
++	a.remoteAccessPut(rec, httptest.NewRequest("PUT", "/api/system/v1/remote-access", strings.NewReader(`{"classic":{"plain":false,"tls":false,"auth":"none"}}`)))
++	if rec.Code != 501 || !strings.Contains(rec.Body.String(), "not-in-container") || !strings.Contains(rec.Body.String(), "OPENCCU_CLASSIC_RPC") {
++		t.Errorf("PUT: %d %s", rec.Code, rec.Body.String())
++	}
++	if _, err := os.Stat(marker); err != nil {
++		t.Errorf("the marker went: %v", err)
++	}
++	rec = httptest.NewRecorder()
++	a.classicPasswordPut(rec, httptest.NewRequest("PUT", "/api/system/v1/remote-access/classic-password", strings.NewReader(`{"user":"u","generate":true}`)))
++	if rec.Code != 501 {
++		t.Errorf("password: %d %s", rec.Code, rec.Body.String())
++	}
++}
+diff --git a/internal/httpapi/remoteaccess.go b/internal/httpapi/remoteaccess.go
+index 883be96..59d4255 100644
+--- a/internal/httpapi/remoteaccess.go
++++ b/internal/httpapi/remoteaccess.go
+@@ -164,6 +164,12 @@ func (a *SystemAPI) remoteAccessPut(w http.ResponseWriter, r *http.Request) {
+ 		badBody(w, err)
+ 		return
+ 	}
++	if b.Classic != nil && system.ContainerModeOn() {
++		// the switch is OPENCCU_CLASSIC_RPC at container start; the container does no TLS and the
++		// classic ports have no login there
++		writeJSON(w, http.StatusNotImplemented, apiError{Error: "not-in-container", Message: "not available in a container: classic RPC is switched with OPENCCU_CLASSIC_RPC when the container starts"})
++		return
++	}
+ 	if b.Public != nil {
+ 		if a.Public == nil {
+ 			writeJSON(w, http.StatusNotImplemented, apiError{Error: "unsupported", Message: "the public mode is not available on this system"})
+@@ -208,6 +214,10 @@ type classicPasswordView struct {
+ }
+ 
+ func (a *SystemAPI) classicPasswordPut(w http.ResponseWriter, r *http.Request) {
++	if system.ContainerModeOn() {
++		writeJSON(w, http.StatusNotImplemented, apiError{Error: "not-in-container", Message: "not available in a container: the classic ports have no login there"})
++		return
++	}
+ 	if a.remoteAccessUnavailable(w) {
+ 		return
+ 	}
+diff --git a/internal/system/classicrpc.go b/internal/system/classicrpc.go
+index a9160d3..c82ed2e 100644
+--- a/internal/system/classicrpc.go
++++ b/internal/system/classicrpc.go
+@@ -83,8 +83,8 @@ func (r Root) ReadClassicRPC() ClassicRPC {
+ 	if _, err := os.Stat(r.join(ClassicRPCPlainMarker)); err == nil {
+ 		c.Plain = true
+ 	}
+-	if _, err := os.Stat(r.join(ClassicRPCTLSMarker)); err == nil {
+-		c.TLS = true
++	if _, err := os.Stat(r.join(ClassicRPCTLSMarker)); err == nil && !ContainerModeOn() {
++		c.TLS = true // the container does no TLS, whatever a marker says
+ 	}
+ 	// root 0600: the helper reads it for the user name; the hash stays inside occulited
+ 	if b := readFile(r.join(ClassicRPCHtpasswd)); strings.TrimSpace(b) != "" {
+@@ -165,7 +165,9 @@ func (c *ClassicRPCConfig) restartLighttpdSoon(l certLog) {
+ 		defer cancel()
+ 		var out []byte
+ 		var err error
+-		if c.Systemd {
++		if ContainerModeOn() {
++			out, err = restartLighttpdS6(ctx, c.Run)
++		} else if c.Systemd {
+ 			out, err = runner(ctx, "systemctl", "restart", "--no-pager", "--", "lighttpd.service")
+ 		} else {
+ 			out, err = runner(ctx, c.Root.join("/etc/init.d/S50lighttpd"), "restart")
+diff --git a/internal/system/https.go b/internal/system/https.go
+index 98232dc..c4dc5a9 100644
+--- a/internal/system/https.go
++++ b/internal/system/https.go
+@@ -322,7 +322,9 @@ func reloadLighttpd(ctx context.Context, root Root, runner Runner, systemd bool,
+ 	}
+ 	var out []byte
+ 	var err error
+-	if systemd {
++	if ContainerModeOn() {
++		out, err = restartLighttpdS6(ctx, runner)
++	} else if systemd {
+ 		out, err = runner(ctx, "systemctl", "reload", "--no-pager", "--", "lighttpd.service")
+ 	} else {
+ 		out, err = runner(ctx, root.join("/etc/init.d/S50lighttpd"), "reload")
+diff --git a/internal/system/ingress.go b/internal/system/ingress.go
+index b1f84d4..2c5dc65 100644
+--- a/internal/system/ingress.go
++++ b/internal/system/ingress.go
+@@ -227,7 +227,9 @@ func syncIngressAfterChange(ctx context.Context, root Root) {
+ 		defer cancel()
+ 		var out []byte
+ 		var err error
+-		if _, serr := os.Stat(root.join("/run/systemd/system")); serr == nil {
++		if ContainerModeOn() {
++			out, err = restartLighttpdS6(rctx, nil)
++		} else if _, serr := os.Stat(root.join("/run/systemd/system")); serr == nil {
+ 			out, err = run(rctx, "systemctl", "restart", "--no-pager", "--", "lighttpd.service")
+ 		} else {
+ 			out, err = run(rctx, root.join("/etc/init.d/S50lighttpd"), "restart")
+@@ -248,7 +250,9 @@ var IngressRestartDelay = 1500 * time.Millisecond
+ // reloadLighttpdDropins reloads the web server (systemd, or the init script without it).
+ func reloadLighttpdDropins(ctx context.Context, root Root) error {
+ 	var err error
+-	if _, serr := os.Stat(root.join("/run/systemd/system")); serr == nil {
++	if ContainerModeOn() {
++		_, err = restartLighttpdS6(ctx, nil)
++	} else if _, serr := os.Stat(root.join("/run/systemd/system")); serr == nil {
+ 		_, err = run(ctx, "systemctl", "reload", "lighttpd")
+ 	} else {
+ 		_, err = run(ctx, root.join("/etc/init.d/S50lighttpd"), "reload")
+diff --git a/internal/system/s6services.go b/internal/system/s6services.go
+index 38b520e..4966b4f 100644
+--- a/internal/system/s6services.go
++++ b/internal/system/s6services.go
+@@ -170,3 +170,9 @@ func (s S6Services) Control(ctx context.Context, id, action string) (string, err
+ 	}
+ 	return strings.TrimSpace(string(out)), nil
+ }
++
++// restartLighttpdS6 is the lighttpd reload or restart of the container mode: s6 restarts the
++// service (lighttpd reads its configuration again at its start). run nil = s6-svc from the path.
++func restartLighttpdS6(ctx context.Context, run Runner) ([]byte, error) {
++	return S6Services{Run: run}.run(ctx, "s6-svc", "-r", filepath.Join(DefaultS6ScanDir, "lighttpd"))
++}
+diff --git a/internal/system/s6services_test.go b/internal/system/s6services_test.go
+index f3d8680..ab05549 100644
+--- a/internal/system/s6services_test.go
++++ b/internal/system/s6services_test.go
+@@ -124,3 +124,25 @@ func TestS6ServicesListAndControl(t *testing.T) {
+ 		}
+ 	}
+ }
++
++// every lighttpd reload or restart that stays reachable goes to s6 in the container mode.
++func TestLighttpdRestartThroughS6(t *testing.T) {
++	SetContainerMode(true)
++	defer SetContainerMode(false)
++	var got [][]string
++	rec := func(_ context.Context, name string, args ...string) ([]byte, error) {
++		got = append(got, append([]string{name}, args...))
++		return nil, nil
++	}
++	if err := reloadLighttpd(context.Background(), Root(t.TempDir()), rec, true, certLog(func(string) {})); err != nil {
++		t.Fatal(err)
++	}
++	if len(got) != 1 || strings.Join(got[0], " ") != "s6-svc -r /run/service/lighttpd" {
++		t.Errorf("reload: %v", got)
++	}
++	for _, c := range got {
++		if c[0] == "systemctl" {
++			t.Errorf("systemctl: %v", c)
++		}
++	}
++}

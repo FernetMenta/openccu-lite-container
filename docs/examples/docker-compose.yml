@@ -1,0 +1,52 @@
+# Docker Compose example (Docker or Podman with compose).
+#
+#   docker compose up -d
+#   docker compose logs openccu        # the first line shows the image tag
+#
+# The web UI is on http://HOST:8080. Replace the image tag with the release you want.
+# Classic RPC (2001, 2010, 9292) is reachable on the Compose network only and is never published.
+# Other services in this file reach the CCU as http://openccu:8080.
+
+services:
+  openccu:
+    image: ghcr.io/fernetmenta/openccu-lite-container:3.0.3
+    container_name: openccu
+    # A restore or import ends the container on purpose; the engine starts it again.
+    restart: always
+    user: "1000:1000"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TZ: Europe/Berlin
+      # Radio module. Without one, leave "none".
+      OPENCCU_RADIO: none
+      # HB-RF-USB-2: use usb:10c4:8c07 and the device and group_add below.
+      # OPENCCU_RADIO: usb:10c4:8c07
+      # BidCos-RF and HmIP on one module (DualCoPro firmware), needs the ulimits below.
+      # OPENCCU_RADIO_MODE: shared
+    ports:
+      - "8080:8080"
+      # On a trusted network only: - "192.168.1.10:8080:8080"
+    volumes:
+      - openccu-data:/data
+      - openccu-log:/log
+    # devices:
+    #   - /dev/bus/usb/003/004:/dev/bus/usb/003/004   # same path inside as on the host
+    # group_add:
+    #   - "46"          # numeric gid of the group of the USB node, for example plugdev
+    # ulimits:
+    #   rtprio: 10
+    #   nice:
+    #     soft: 40
+    #     hard: 40
+    networks:
+      - openccu
+
+volumes:
+  openccu-data:
+  openccu-log:
+
+networks:
+  openccu:

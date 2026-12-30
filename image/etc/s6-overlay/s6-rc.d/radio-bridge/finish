@@ -1,0 +1,6 @@
+#!/command/with-contenv sh
+# shared mode: a bridge exit (75 after a reconnect included) starts the chain over: multimacd restarts, and its finish restarts rfd and hmipserver
+[ "${OPENCCU_RADIO_MODE:-hmip}" = shared ] || exit 0
+rm -f /run/openccu/multimacd.state
+s6-svc -t /run/service/multimacd
+exit 0

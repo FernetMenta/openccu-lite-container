@@ -1,0 +1,40 @@
+From bfec558d08aa9ef1e9f1e6a433c17e838193232f Mon Sep 17 00:00:00 2001
+From: occ-t6 <occ-t6@invalid>
+Date: Sun, 27 Dec 2026 18:26:55 +0100
+Subject: [PATCH] Container mode: read s6-svstat's process group (s6 2.13)
+
+s6-svstat of the image's s6 prints 'up (pid N pgid N) S seconds'. The parser expected 'up (pid N) S seconds', so every running service read as not running: GET services said so, and POST radio/restart stopped and started nothing ({"stopped":[],"started":[]}). The pattern takes the optional pgid. Test: TestParseS6Svstat case.
+---
+ internal/system/s6services.go      | 2 +-
+ internal/system/s6services_test.go | 2 ++
+ 2 files changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/internal/system/s6services.go b/internal/system/s6services.go
+index 4966b4f..3150d26 100644
+--- a/internal/system/s6services.go
++++ b/internal/system/s6services.go
+@@ -80,7 +80,7 @@ type s6State struct {
+ }
+ 
+ var (
+-	s6UpRe   = regexp.MustCompile(`^up \(pid (\d+)\) (\d+) seconds`)
++	s6UpRe   = regexp.MustCompile(`^up \(pid (\d+)(?: pgid \d+)?\) (\d+) seconds`)
+ 	s6DownRe = regexp.MustCompile(`^down \((?:exitcode \d+|signal \w+)\) (\d+) seconds`)
+ 	s6DownNo = regexp.MustCompile(`^down (\d+) seconds`)
+ )
+diff --git a/internal/system/s6services_test.go b/internal/system/s6services_test.go
+index ab05549..56ea46b 100644
+--- a/internal/system/s6services_test.go
++++ b/internal/system/s6services_test.go
+@@ -17,6 +17,8 @@ func TestParseS6Svstat(t *testing.T) {
+ 		bad      bool
+ 	}{
+ 		{"up (pid 123) 45 seconds\n", true, 123, "up", false},
++		// s6 2.13 (the image): the process group as well
++		{"up (pid 202 pgid 202) 303 seconds\n", true, 202, "up", false},
+ 		{"up (pid 7) 3 seconds, ready 2 seconds\n", true, 7, "up", false},
+ 		{"up (pid 9) 3 seconds, normally down\n", true, 9, "down", false},
+ 		{"down (exitcode 1) 5 seconds, ready 5 seconds\n", false, 0, "up", false},
+-- 
+2.53.0
+

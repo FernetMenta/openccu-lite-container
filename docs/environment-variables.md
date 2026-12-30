@@ -1,0 +1,94 @@
+# Environment variables
+**Short version:** the container works without any variable. It serves the web UI on port 8080, has no radio module and asks for a
+login. Set `OPENCCU_RADIO` to connect a radio module, and nothing else is needed for a normal installation.
+Every variable is read at the start of the container. Change a variable by recreating the container with the new value. A value that
+is not valid stops the container at start with a message that names the variable.
+## Overview
+| Variable | Default | Allowed values |
+| --- | --- | --- |
+| [`OPENCCU_HTTP_PORT`](#openccu_http_port) | `8080` | port number, 1 to 65535 |
+| [`OPENCCU_HTTPS_PORT`](#openccu_https_port) | ignored | any |
+| [`OPENCCU_AUTH`](#openccu_auth) | `on` | `on`, `off` |
+| [`OPENCCU_CLASSIC_RPC`](#openccu_classic_rpc) | `on` | `on`, `off` |
+| [`OPENCCU_LOCAL_NETWORKS`](#openccu_local_networks) | automatic | comma separated networks (CIDR) |
+| [`OPENCCU_HMIP_HEAP_MB`](#openccu_hmip_heap_mb) | 60 % of the memory limit | whole number, 128 to 65536 |
+| [`OPENCCU_RADIO`](#openccu_radio) | `none` | `none`, `usb:VID:PID`, `eth:HOST[:PORT]` |
+| [`OPENCCU_RADIO_MODE`](#openccu_radio_mode) | `hmip` | `hmip`, `shared` |
+| [`OPENCCU_RADIO_LEDS`](#openccu_radio_leds) | unset | `on`, `off` |
+| [`OPENCCU_RADIO_STATS_INTERVAL`](#openccu_radio_stats_interval) | `60` | seconds, 0 to 86400 |
+| [`OPENCCU_RADIO_RTPRIO`](#openccu_radio_rtprio) | `10` | 0 to 99 |
+| [`OPENCCU_RADIO_NICE`](#openccu_radio_nice) | `-20` | -20 to 19 |
+| [`OPENCCU_LOG_LEVEL`](#openccu_log_level) | `info` | `error`, `warn`, `info`, `debug`, `trace` |
+| [`OPENCCU_LOG_LEVEL_HMM`](#openccu_log_level_hmm) | value of `OPENCCU_LOG_LEVEL` | same |
+| [`OPENCCU_LOG_LEVEL_BRIDGE`](#openccu_log_level_bridge) | value of `OPENCCU_LOG_LEVEL` | same |
+## Web and login
+### `OPENCCU_HTTP_PORT`
+The one port that the container listens on, in the container. Plain HTTP, no TLS. Default `8080`. The image exposes 8080. When you
+change the value, publish the new port (`-p 8080:9000` for `OPENCCU_HTTP_PORT=9000`). Use a port above 1023 unless you know that
+your engine lets an unprivileged uid bind a lower one. See [Networking](networking.md).
+### `OPENCCU_HTTPS_PORT`
+Ignored. If it is set, the start log says so. The container does not do TLS; put a reverse proxy in front of it
+([Networking](networking.md#reverse-proxy-and-tls)).
+### `OPENCCU_AUTH`
+`on` (default): the web UI and the APIs need a login. `off`: no login at all, for the web UI and the APIs together. Everyone who reaches
+the web port is the administrator. Use `off` only on a trusted network, or behind a proxy that does the authentication.
+* The variable decides at every start, in both directions, whatever an earlier start used. An `auth.mode: off` that the Security page of
+  the web UI saved is replaced by `local` when the variable is `on` or unset.
+* Accounts, passkeys and API tokens stay on `/data` when you switch. With `off` they are not asked for (a token still works, as the
+  administrator).
+* If no account exists when the login goes on, the web UI asks for the first administrator.
+* Client registration (the six-digit code) is the same in both modes.
+* With `off` the start log has a `WARNING` line.
+### `OPENCCU_CLASSIC_RPC`
+`on` (default) or `off`. Classic RPC is the XML-RPC interface of a CCU on the ports 2001 (BidCos-RF), 2010 (HmIP) and 9292 (virtual
+devices). It has no login. It is on so that existing `hm-rpc` instances in classic mode keep working. Port 2001 has a backend only with
+`OPENCCU_RADIO_MODE=shared`. Switch it off after you have moved the clients to the openccu-lite daemon type. **Never publish these
+ports.** Without publishing, only containers on the same container network can reach them. See
+[Networking](networking.md#classic-rpc).
+### `OPENCCU_LOCAL_NETWORKS`
+Comma separated networks, for example `172.30.0.0/24,fd00::/8` (CIDR notation, IPv4 or IPv6, no blanks). They are the networks from which
+[client registration](networking.md#client-registration) is accepted: a program such as ioBroker or the Homematic Manager asks for an API
+token with a six-digit code that an administrator approves. The variable has no effect on the web UI login or on classic RPC.
+Unset (default): the private ranges 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 and 100.64.0.0/10, and the container's own
+networks. A request from another address gets 403. If you set the variable, it replaces that list; loopback is always local.
+## Radio module
+Details of each setting are in [Radio module](radio.md).
+### `OPENCCU_RADIO`
+The radio module.
+| Value | Meaning |
+| --- | --- |
+| `none` (default) | no radio bridge, no radio. HMIPServer waits for a module; with the setting "HmIP: none" in the web UI it runs with virtual devices only |
+| `usb:10c4:8c07` | HB-RF-USB-2, by USB id. The ids `10c4:8c07`, `10c4:8d81`, `10c4:8d91` and `10c4:8e4a` are accepted |
+| `eth:HOST[:PORT]` | HB-RF-ETH, by IPv4 address or name. Default port 3008 |
+For `usb:` also pass the device node, see [USB module](radio.md#usb-module).
+### `OPENCCU_RADIO_MODE`
+`hmip` (default): the module serves HmIP only. `shared`: BidCos-RF and HmIP share one module with the DualCoPro firmware (`multimacd`
+and `rfd` run). `shared` needs `OPENCCU_RADIO` other than `none` and `RLIMIT_RTPRIO` of at least 10 (`--ulimit rtprio=10:10`,
+`LimitRTPRIO=10`); without them the container stops at start with a message. See
+[Sharing the module](radio.md#sharing-the-module-between-bidcos-rf-and-hmip) and [Process priority](priority.md).
+### `OPENCCU_RADIO_LEDS`
+`on` or `off`. `on` lights the red and the green LED of the module and leaves the blue one dark. `off` darkens all three. Unset: the bridge
+does not touch the LEDs.
+### `OPENCCU_RADIO_STATS_INTERVAL`
+Seconds between two `stats` lines of the radio bridge. Default 60. `0` switches the lines off.
+### `OPENCCU_RADIO_RTPRIO`
+The real-time priority (`SCHED_FIFO`) that the radio bridge asks for, if the container's `RLIMIT_RTPRIO` allows it. Default 10, `0` = never.
+See [Process priority](priority.md).
+### `OPENCCU_RADIO_NICE`
+The nice value that the radio bridge asks for if it gets no real-time priority and `RLIMIT_NICE` allows it. Default -20 (as low as the
+limit allows), up to 19.
+## Memory
+### `OPENCCU_HMIP_HEAP_MB`
+The Java heap of HMIPServer in MB, 128 to 65536. Unset: 60 % of the container's memory limit, at least 256 MB and at most 3840 MB. Without
+a memory limit the heap is 3840 MB.
+## Logging
+Logs go to `/log` and to the container output, see [Logging](logging.md).
+### `OPENCCU_LOG_LEVEL`
+One level for every service that has a level setting: `error`, `warn`, `info` (default), `debug` or `trace`. `occulited`, lighttpd and
+HMIPServer have no such setting; `rfd` and `multimacd` take theirs from the openccu-lite log settings.
+### `OPENCCU_LOG_LEVEL_HMM`
+Level of the Homematic Manager alone. The Manager has no `trace`; it runs `trace` as `debug`.
+### `OPENCCU_LOG_LEVEL_BRIDGE`
+Level of the radio bridge alone.
+## Variables for tests
+`OPENCCU_LOG_SIZE`, `OPENCCU_LOG_FILES`, `OPENCCU_LOG_DIR` and `OPENCCU_ROOT` exist for the test suite of this repository. Do not set them.

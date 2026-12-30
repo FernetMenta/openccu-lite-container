@@ -1,0 +1,6 @@
+occulite:x:8100:8100:openccu-lite system service:/usr/local/etc/occulite:/bin/false
+rfd:x:8110:8110:BidCos-RF interface daemon (D-55):/:/bin/false
+hmipserver:x:8111:8111:HmIP interface server (D-55):/:/bin/false
+multimacd:x:8112:8112:radio module multiplexer (D-55):/:/bin/false
+hs485d:x:8113:8113:BidCos-Wired interface daemon (D-55):/:/bin/false
+hmlangw:x:8114:8114:LAN gateway mode daemon (D-55):/:/bin/false

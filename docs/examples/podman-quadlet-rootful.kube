@@ -1,0 +1,34 @@
+# Quadlet unit for ROOTFUL Podman: runs pod.yaml with `podman kube play` under systemd.
+#
+# Install:
+#   sudo cp podman-quadlet-rootful.kube /etc/containers/systemd/openccu.kube
+#   sudo cp pod.yaml /etc/containers/systemd/openccu-pod.yaml
+#   sudo podman network create openccu      # once; the default Podman network has no DNS
+#   sudo systemctl daemon-reload
+#   sudo systemctl start openccu.service
+#
+# Replace the image tag in pod.yaml with the release you want (see the tags of the image).
+# The web UI is on http://HOST:8080 once the unit has started.
+
+[Unit]
+Description=OpenCCU container
+Wants=network-online.target
+After=network-online.target
+
+[Kube]
+Yaml=openccu-pod.yaml
+# Containers of the pod join this network. Other containers on it reach the CCU as http://openccu:8080.
+# Classic RPC (ports 2001, 2010, 9292) stays on this network and is never published.
+Network=openccu
+
+[Service]
+# Real-time priority for the radio bridge. Needed for OPENCCU_RADIO_MODE=shared,
+# useful for the HmIP mode. Containers inherit the limits of the service.
+LimitRTPRIO=10
+LimitNICE=40
+# A restore or import ends the container on purpose; systemd starts it again.
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

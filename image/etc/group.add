@@ -1,0 +1,8 @@
+occulite:x:8100:
+certs:x:8101:
+rfd:x:8110:
+hmipserver:x:8111:
+multimacd:x:8112:
+hs485d:x:8113:
+hmlangw:x:8114:
+usbstorage:x:8102:occulite

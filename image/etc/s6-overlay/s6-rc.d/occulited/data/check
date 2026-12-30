@@ -1,0 +1,3 @@
+#!/bin/sh
+# Ready when the API answers (occulited's sd_notify is not spoken by s6).
+exec curl -fs -m 2 -o /dev/null http://127.0.0.1:8183/api/meta/v1/version

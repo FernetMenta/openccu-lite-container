@@ -1,0 +1,64 @@
+From 86ddf95f154eec73c3423dcd72e0c923a7017d3c Mon Sep 17 00:00:00 2001
+From: openccu-lite-container <noreply@example.invalid>
+Date: Wed, 30 Dec 2026 15:07:56 +0100
+Subject: [PATCH 2/2] multimacd: real-time priorities within RLIMIT_RTPRIO
+
+Reason: multimacd sets SCHED_RR priorities from the highest one (99 on Linux)
+downwards, one step for each of its threads. This needs CAP_SYS_NICE or an
+RLIMIT_RTPRIO of 99. A container or a service that runs with a lower limit
+(for example --ulimit rtprio=10:10 or LimitRTPRIO=10) gets EPERM, and multimacd
+runs without real-time priority. With this change, after EPERM the priority is
+taken from the limit: the top is min(RLIMIT_RTPRIO, highest SCHED_RR priority)
+(RLIM_INFINITY counts as the highest), each thread keeps its distance below the
+top, and the lowest SCHED_RR priority is the floor. With a limit of 10 the
+offsets 0, 2, 3, 5 and 10 give the priorities 10, 8, 7, 5 and 1. A limit of 0
+keeps today's warning. If the first attempt succeeds (root, CAP_SYS_NICE,
+limit 99 or unlimited) nothing changes.
+File: src/multimacd/Sysutils.cpp
+Modified source under the HomeMatic Software License 2.0, clause 3.2.
+---
+ src/multimacd/Sysutils.cpp | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+
+diff --git a/src/multimacd/Sysutils.cpp b/src/multimacd/Sysutils.cpp
+index 7299832..8d89256 100644
+--- a/src/multimacd/Sysutils.cpp
++++ b/src/multimacd/Sysutils.cpp
+@@ -13,6 +13,7 @@
+ #include <io.h>
+ #else
+ #include <sys/ioctl.h>
++#include <sys/resource.h>
+ #include <sys/syscall.h>
+ #include <sys/time.h>
+ #include <time.h>
+@@ -56,6 +57,26 @@
+ 	}
+ 	if( sched_setscheduler(0, SCHED_RR, &param ) < 0 )
+ 	{
++		struct rlimit rl;
++		if( errno == EPERM && getrlimit( RLIMIT_RTPRIO, &rl ) == 0 && rl.rlim_cur > 0 )
++		{
++			// not allowed to use the highest priority: stay within RLIMIT_RTPRIO and keep the order of the threads
++			int top = sched_get_priority_max( SCHED_RR );
++			if( rl.rlim_cur != RLIM_INFINITY && rl.rlim_cur < (rlim_t)top )
++			{
++				top = (int)rl.rlim_cur;
++			}
++			param.sched_priority = top - belowHighest;
++			if( param.sched_priority < sched_get_priority_min( SCHED_RR ) )
++			{
++				param.sched_priority = sched_get_priority_min( SCHED_RR );
++			}
++			if( sched_setscheduler(0, SCHED_RR, &param ) == 0 )
++			{
++				LOG( Logger::LOG_INFO, "Scheduling priority %d, real-time priority limited to RLIMIT_RTPRIO", param.sched_priority );
++				return true;
++			}
++		}
+ 		LOG( Logger::LOG_WARNING, "Could not set scheduling priority: %s", strerror( errno ) ); 
+ 		return false;
+ 	}
+-- 
+2.53.0
+

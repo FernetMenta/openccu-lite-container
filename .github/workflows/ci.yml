@@ -1,0 +1,96 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      openccu_lite_version:
+        description: 'openccu-lite version to build, for example 3.0.2 (empty: the newest stable version)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install linters
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck yamllint
+          sudo curl -fsSL -o /usr/local/bin/hadolint \
+            https://github.com/hadolint/hadolint/releases/download/v2.18.0/hadolint-linux-x86_64
+          sudo chmod +x /usr/local/bin/hadolint
+          bash <(curl -fsSL \
+            https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          sudo install -m 0755 actionlint /usr/local/bin/actionlint
+      - run: shellcheck -x -P SCRIPTDIR build/scripts/*.sh build/lib/*.sh tests/*.sh tests/vm16k/*.sh
+      - run: >-
+          shellcheck -x -P SCRIPTDIR -e SC1091 -s sh image/usr/libexec/openccu-container/*.sh
+          image/etc/s6-overlay/s6-rc.d/*/run image/etc/s6-overlay/s6-rc.d/*/data/check
+          image/etc/s6-overlay/s6-rc.d/hmipserver/finish
+      - run: hadolint Dockerfile tests/vm16k/Containerfile
+      - run: yamllint -s .github
+      - run: actionlint
+
+  unit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test
+
+  plan:
+    # CI builds the newest stable openccu-lite version (or the one given to a manual run); the inputs are derived once
+    # for all jobs.
+    runs-on: ubuntu-24.04
+    outputs:
+      lite_version: ${{ steps.version.outputs.lite_version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version and derived inputs
+        id: version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.openccu_lite_version }}
+        run: |
+          set -euo pipefail
+          version="${INPUT_VERSION:-$(build/scripts/latest-lite-version.sh)}"
+          echo "lite_version=${version}" >> "$GITHUB_OUTPUT"
+          mkdir inputs
+          build/scripts/derive-inputs.sh "${version}" inputs/inputs.env
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inputs
+          path: inputs/inputs.env
+          retention-days: 7
+  build:
+    needs: [lint, unit, plan]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    env:
+      INPUTS_FILE: ${{ github.workspace }}/inputs/inputs.env
+      LITE_VERSION: ${{ needs.plan.outputs.lite_version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: inputs
+          path: inputs
+      - name: Build image (native runner, no QEMU, not pushed)
+        run: build/scripts/build-local.sh single "$LITE_VERSION"
+      - name: Static image checks
+        run: make test-image ARCH=${{ matrix.arch }}
+      - name: Smoke test (podman and docker, uid 1000 and 4711)
+        run: make smoke ARCH=${{ matrix.arch }} SMOKE_ENGINES="podman docker"

@@ -1,0 +1,48 @@
+# Include list of the openccu-lite glue files that go into the image (read by build/lib/lite-glue.sh,
+# result: /out/lite-stage of the Dockerfile stage lite-glue). One path prefix per line, "<overlay dir>:<path>", the path relative to
+# buildroot-external/overlay/<overlay dir>/ at LITE_COMMIT. A prefix matches itself and everything below
+# it (a trailing / is optional). The overlay directories are merged in the order base, base-openccu, RFD,
+# lite; where a file exists in two of them the later one wins; links stay links. A line that matches
+# nothing fails the fetch. Everything else of the four directories is not taken: it holds the Buildroot
+# appliance (etc/ld.so.cache, etc/ssh with host keys, etc/init.d, etc/profile*, etc/fstab, etc/network,
+# root/.ssh, lib/udev, usr/lib/systemd, ...). The design is .kiro/specs/openccu-lite-container/designs/design-debian-userland.md section 2.
+#
+# Taken because the container, prepare.sh or occulited uses them (the execve baseline in
+# .kiro/specs/openccu-lite-container/evidence/userland-baseline-3.0.2.md runs lite-ca-certificates, lite-classic-rpc-conf and
+# lite-starting-page):
+#   lite-ca-certificates, lite-classic-rpc-conf, lite-starting-page, lite-radio-gate,
+#   lite-extension-dirs, lite-addon-rc
+# Taken only because occulited names their paths in its source (internal/), not because a smoke run
+# executes them: lite-addon-own, lite-dhcp6, lite-journal-persist.
+# Intentionally not taken (neither the container nor occulited names them): lite-addon-delay,
+# lite-addon-payload, lite-journal-sync.
+# Also not taken: base-openccu:bin/createBackup.sh (image/usr/bin/createBackup.sh is ours),
+# bin/triggerAlarm.tcl and bin/updateAddonConfig.tcl (Tcl, no tclsh in the image).
+base:etc/lighttpd/
+base:etc/HMServer.conf
+base:etc/rfd.port
+base:etc/hs485d.port
+base:etc/config_templates/InterfacesList.xml
+base:etc/config_templates/log4j2.xml
+base:etc/config_templates/ntpclient
+base-openccu:bin/restoreBackup.sh
+base-openccu:bin/cronBackup.sh
+RFD:etc/config_templates/rfd.conf
+RFD:etc/config_templates/multimacd.conf
+RFD:etc/multimacd.conf
+RFD:etc/crRFD.conf
+lite:etc/lighttpd/
+lite:etc/hmipserver.default
+lite:etc/config_templates/log4j2.xml
+lite:etc/config_templates/rfd.conf
+lite:opt/HMServer/pages/
+lite:www/index.html
+lite:usr/libexec/occu/lite-ca-certificates
+lite:usr/libexec/occu/lite-classic-rpc-conf
+lite:usr/libexec/occu/lite-starting-page
+lite:usr/libexec/occu/lite-radio-gate
+lite:usr/libexec/occu/lite-extension-dirs
+lite:usr/libexec/occu/lite-addon-rc
+lite:usr/libexec/occu/lite-addon-own
+lite:usr/libexec/occu/lite-dhcp6
+lite:usr/libexec/occu/lite-journal-persist

@@ -1,0 +1,25 @@
+# DL3020: the git sources are fetched with ADD <repo>.git#<commit> (BuildKit), COPY cannot do that.
+# DL3008: the apt packages are not pinned by version: the Debian side is the moving archive (docs/building.md, "Moving base").
+# DL3029: --platform=$BUILDPLATFORM / linux/<arch> is the point of the cross build.
+# DL3059: consecutive RUN heredocs stay separate for cache granularity and readability.
+# DL3003: the RUN heredocs are scripts; cd inside a script is local to that RUN.
+# DL4006: the heredoc scripts run under their own shebang/set options; hadolint cannot see them.
+# DL3046: useradd -r -M with fixed system uids (stage runtime-base), all below 1000, so no sparse lastlog growth.
+# DL3009: false positive, the same RUN removes /var/lib/apt/lists at its end.
+# SC2086: word splitting is intended for the build-arg lists (flags, package lists).
+# SC2016: single quotes are intended, the expression is expanded by the inner shell or sed.
+# SC2018: ASCII-only case conversion of identifiers is intended.
+# SC2114: rm -rf /usr/local in stage runtime-base is deliberate, /usr/local becomes a symlink to /data (the volume) in the rootfs under construction.
+ignored:
+  - DL3020
+  - DL3008
+  - DL3029
+  - DL3059
+  - DL3003
+  - DL4006
+  - DL3046
+  - DL3009
+  - SC2086
+  - SC2016
+  - SC2018
+  - SC2114

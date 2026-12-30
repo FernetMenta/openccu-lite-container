@@ -1,0 +1,32 @@
+# Tools of the 16 KiB page size VM test (tests/vm16k/run.sh): QEMU for aarch64, e2fsprogs (mke2fs -d builds the root
+# disk without root), the aarch64 cross compiler for the three small test programs, cpio and xz for the initramfs.
+# The base is a pinned Debian trixie-slim (VM16K_BUILD_IMAGE), the packages come from the VM16K_APT_SNAPSHOT date (versions.env).
+ARG BUILD_IMAGE
+FROM ${BUILD_IMAGE}
+ARG APT_SNAPSHOT
+RUN set -eux; \
+    rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*; \
+    printf '%s\n' 'Types: deb' \
+        "URIs: http://snapshot.debian.org/archive/debian/${APT_SNAPSHOT}/" \
+        'Suites: trixie trixie-updates' 'Components: main' 'Check-Valid-Until: no' \
+        'Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp' \
+        '' 'Types: deb' \
+        "URIs: http://snapshot.debian.org/archive/debian-security/${APT_SNAPSHOT}/" \
+        'Suites: trixie-security' 'Components: main' 'Check-Valid-Until: no' \
+        'Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp' \
+        > /etc/apt/sources.list.d/debian.sources; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        qemu-system-arm e2fsprogs gcc-aarch64-linux-gnu libc6-dev-arm64-cross cpio xz-utils gzip python3; \
+    rm -rf /var/lib/apt/lists/*
+COPY dl.c runas.c ctl.c /src/
+# dlopen-test: dynamic, runs inside the image root against the image's glibc. runas: static, chroot and drop to uid 1000.
+# ctl: the control, a static program whose two PT_LOAD segments are only 0x1000 aligned, which a 16 KiB kernel cannot map.
+RUN set -eux; \
+    mkdir /vm16k; cd /src; \
+    aarch64-linux-gnu-gcc -O2 -Wall -Werror -o /vm16k/dlopen-test dl.c -ldl; \
+    aarch64-linux-gnu-gcc -O2 -Wall -Werror -static -o /vm16k/runas runas.c; \
+    aarch64-linux-gnu-gcc -O2 -Wall -Werror -static -nostdlib -ffreestanding -Wl,-z,max-page-size=0x1000 -Wl,-z,common-page-size=0x1000 \
+        -Wl,-z,separate-code -Wl,-z,noexecstack -o /vm16k/ctl ctl.c; \
+    aarch64-linux-gnu-readelf -lW /vm16k/ctl | grep LOAD
+COPY tool.sh init.sh /vm16k/

@@ -1,0 +1,23 @@
+#!/bin/sh
+# The rc.d entry of the Homematic Manager (/usr/local/etc/config/rc.d/hmm, a link that prepare.sh makes).
+# On the appliance the package's own rc.d/hmm script starts and stops the Manager and answers `info`
+# for the add-on list. Here the s6 service `hmm` runs the Manager, and this script only answers
+# `info`, with the lines of the package's script (Info, Name and Version as it prints them). It has no
+# Operations (nothing is installed, restarted or removed through the add-on manager), no Config-Url
+# (the settings page, settings.cgi, is not part of the image) and no Update (the image is the update).
+VERSION_ADDON=
+# shellcheck disable=SC1091
+[ -f /opt/hmm/versions ] && . /opt/hmm/versions
+case "$1" in
+    info)
+        echo "Info: <div>Homematic Manager - Ger&auml;te, Verkn&uuml;pfungen, Parameter - <a target=\"_blank\" href=\"https://github.com/hobbyquaker/homematic-manager\">github.com/hobbyquaker/homematic-manager</a></div>"
+        echo "Name: Homematic Manager"
+        echo "Version: $VERSION_ADDON"
+        echo "Operations:"
+        ;;
+    init) exit 0 ;;
+    *)
+        echo "The Homematic Manager is run by the container's service supervisor (s6, service hmm)." >&2
+        exit 1
+        ;;
+esac

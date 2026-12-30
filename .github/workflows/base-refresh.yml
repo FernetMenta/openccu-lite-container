@@ -1,0 +1,117 @@
+# Weekly base-image refresh.
+#
+# The Debian side of the image is not pinned: the base is the moving tag debian:trixie-slim and apt reads the current
+# archive. This
+# workflow brings OS fixes into the published images. For the newest two minor lines (X.Y) of the released openccu-
+# lite versions it
+# compares the `created` time of the current debian:trixie-slim with the `created` time of the published
+# `<version>-r<n>` image
+# (build/scripts/check-base-refresh.sh). When the base is newer, it creates the tag `<version>-r<n+1>` at the commit
+# of
+# `<version>-r<n>`, so the rebuild uses exactly the scripts of the release that is refreshed. That push triggers
+# build-publish.yml.
+# The openccu-lite version stays the same; the inputs that are derived "latest" (Homematic Manager within its
+# compatibility, s6-overlay,
+# the Go minor line) are derived again at the rebuild.
+#
+# Limits: a security update that the archive gets without a new debian:trixie-slim image is not seen by this check;
+# the next new base
+# image or the next release brings it. The tag push needs the RELEASE_PAT secret to trigger build-publish (see
+# release-promote.yml).
+name: base-refresh
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Only report what would be tagged; do not create or push tags.'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  base-refresh:
+    name: Refresh the newest two minor lines on a newer base image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: read
+    steps:
+      - name: Checkout (full history and tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_PAT || github.token }}
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to the GitHub Container Registry (for a private package)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Determine the versions to check
+        id: versions
+        run: |
+          set -euo pipefail
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          mapfile -t all_tags < <(git tag --list)
+          mapfile -t versions < <(build/scripts/refresh-versions.sh 2 "${all_tags[@]}")
+          if [[ ${#versions[@]} -eq 0 ]]; then
+            echo "No '<version>-r<n>' tags found; nothing to refresh."
+            echo "list=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Versions to check: ${versions[*]}"
+          echo "list=${versions[*]}" >> "$GITHUB_OUTPUT"
+      - name: Check the base freshness and create revision tags
+        if: steps.versions.outputs.list != ''
+        env:
+          IMAGE: ${{ steps.versions.outputs.image }}
+          VERSIONS: ${{ steps.versions.outputs.list }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          HAS_PAT: ${{ secrets.RELEASE_PAT != '' }}
+        run: |
+          set -euo pipefail
+          mapfile -t all_tags < <(git tag --list)
+          created_any=0
+          for version in ${VERSIONS}; do
+            echo "::group::Checking ${version}"
+            next_tag="$(build/scripts/check-base-refresh.sh "${IMAGE}" "${version}" "${all_tags[@]}")"
+            if [[ -z "${next_tag}" ]]; then
+              echo "No refresh needed for ${version}."
+              echo "::endgroup::"
+              continue
+            fi
+            if git rev-parse -q --verify "refs/tags/${next_tag}" >/dev/null; then
+              echo "::warning title=Tag exists::'${next_tag}' already exists; skipping."
+              echo "::endgroup::"
+              continue
+            fi
+            prev_tag="${version}-r$(( ${next_tag##*-r} - 1 ))"
+            if ! git rev-parse -q --verify "refs/tags/${prev_tag}" >/dev/null; then
+              echo "::error title=Previous revision missing::Expected the tag '${prev_tag}' (the base for" \
+                "'${next_tag}'), but it does not exist. Refusing to tag off main."
+              exit 1
+            fi
+            if [[ "${DRY_RUN}" == "true" ]]; then
+              echo "DRY RUN: would create and push tag '${next_tag}' at the commit of '${prev_tag}'" \
+                "($(git rev-parse --short "refs/tags/${prev_tag}"))."
+              echo "::endgroup::"
+              continue
+            fi
+            echo "Creating tag '${next_tag}' at the commit of '${prev_tag}'" \
+              "(rebuild the released code on a newer base image)."
+            git tag "${next_tag}" "refs/tags/${prev_tag}^{commit}"
+            git push origin "refs/tags/${next_tag}"
+            created_any=1
+            if [[ "${HAS_PAT}" != "true" ]]; then
+              echo "::warning title=build-publish not triggered::Tag '${next_tag}' was pushed with the" \
+                "default GITHUB_TOKEN, which does not trigger build-publish. Configure a RELEASE_PAT secret" \
+                "(contents: write) so the rebuild publishes by itself, or run build-publish by hand."
+            fi
+            echo "::endgroup::"
+          done
+          if [[ "${created_any}" -eq 0 ]]; then
+            echo "No new revision tags were created."
+          fi

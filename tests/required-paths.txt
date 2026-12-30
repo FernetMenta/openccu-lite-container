@@ -1,0 +1,169 @@
+# Paths and commands the container needs at run time, checked in the assembled image tar by tests/image-paths.sh.
+# Format: <kind> <path or command>
+#   x  absolute path that resolves (through links inside the image) to an executable regular file
+#   f  absolute path that resolves to a regular file
+#   d  absolute path that resolves to a directory
+#   l  absolute path that is a symbolic link (the target may be created at run time)
+#   n  shared library that may be missing although an ELF file names it as NEEDED (the NEEDED check of tests/image-paths.sh)
+#   c  command found in PATH (/command:/usr/bin:/bin:/usr/sbin:/sbin) as an executable regular file
+# Derived once by grep (design section 9): (1) the absolute paths occulited calls (design section 3, "occulited calls these
+# absolute paths"), (2) every command word of image/ (scripts, s6 run and finish files) and of the lite-* scripts and
+# restoreBackup.sh/cronBackup.sh that build/lite-stage carries. /usr/bin/systemctl is not listed: occulited ignores a
+# failed systemctl (internal/radio/run.go activeDaemons) and the container has no systemd.
+# --- absolute paths of occulited and the image scripts
+x /bin/crypttool
+x /bin/eq3configcmd
+x /bin/createBackup.sh
+x /bin/restoreBackup.sh
+x /bin/cronBackup.sh
+x /opt/java/bin/java
+f /opt/HmIP/hmip-copro-update.jar
+f /opt/HMServer/HMIPServer.jar
+f /opt/HMServer/HMServer.jar
+x /usr/sbin/lighttpd
+f /usr/lib/lighttpd/mod_proxy.so
+f /usr/lib/lighttpd/mod_magnet.so
+x /usr/bin/occulited
+x /usr/bin/rfd
+x /usr/bin/hs485d
+x /usr/bin/multimacd
+x /bin/detect_radio_module
+x /opt/hmm/bin/node
+f /usr/lib/openccu-lite/libbindlo.so
+x /usr/libexec/openccu-container/rfbridge
+x /usr/libexec/openccu-container/rfmeasure
+f /usr/share/licenses/rfbridge/LICENSE
+f /usr/share/licenses/rfbridge/GPL-2
+f /usr/share/licenses/rfbridge/COPYRIGHT
+f /usr/share/licenses/rfbridge/SOURCE.txt
+x /usr/libexec/openccu-container/entrypoint.sh
+f /usr/libexec/openccu-container/banner.sh
+f /usr/share/openccu-container/image-tag
+f /usr/share/openccu-container/inputs.txt
+x /usr/libexec/openccu-container/prepare.sh
+x /usr/libexec/openccu-container/restore.sh
+x /usr/libexec/openccu-container/lighttpd.sh
+x /usr/libexec/openccu-container/occulited.sh
+x /usr/libexec/openccu-container/hmipserver.sh
+x /usr/libexec/openccu-container/radio-bridge.sh
+x /usr/libexec/openccu-container/multimacd.sh
+x /usr/libexec/openccu-container/rfd.sh
+x /usr/libexec/openccu-container/hmm.sh
+x /usr/libexec/occu/lite-ca-certificates
+x /usr/libexec/occu/lite-classic-rpc-conf
+x /usr/libexec/occu/lite-starting-page
+x /usr/libexec/occu/lite-addon-own
+x /usr/libexec/occu/lite-addon-rc
+x /usr/libexec/occu/lite-dhcp6
+x /usr/libexec/occu/lite-extension-dirs
+x /usr/libexec/occu/lite-journal-persist
+x /usr/libexec/occu/lite-radio-gate
+x /usr/sbin/update-ca-certificates
+x /init
+x /command/with-contenv
+x /command/s6-svc
+x /command/s6-log
+x /usr/libexec/openccu-container/logger.sh
+d /log
+d /usr/share/ca-certificates-prebuilt
+d /usr/share/ca-certificates
+f /etc/ca-certificates.conf
+f /etc/config_templates/crRFD.conf
+f /etc/config_templates/crypttool.cfg
+f /etc/config_templates/log4j2.xml
+f /etc/config_templates/rfd.conf
+f /etc/config_templates/multimacd.conf
+f /etc/config_templates/InterfacesList.xml
+f /etc/config_templates/ntpclient
+f /etc/HMServer.conf
+f /etc/hmipserver.default
+f /etc/rfd.port
+f /etc/hs485d.port
+f /etc/multimacd.conf
+d /firmware/rftypes
+d /www/config
+f /www/index.html
+f /www/config/devdescr/DEVDB.tcl
+d /etc/lighttpd
+f /etc/lighttpd/lighttpd.conf
+f /etc/lighttpd/modules.conf
+f /etc/lighttpd/conf.d/occulited.conf
+f /etc/lighttpd/occulite-gate.lua
+f /etc/lighttpd/occulite-starting.lua
+f /etc/lighttpd/occulite-starting.html
+f /etc/lighttpd/occulite-session-header.lua
+f /etc/occulite/catalog.json
+d /etc/occulite/manifests
+f /etc/lighttpd-container/main.conf
+f /etc/lighttpd-container/modules.conf
+f /VERSION
+l /etc/config
+l /etc/shadow
+l /etc/localtime
+l /etc/timezone
+l /etc/ssl/certs
+l /www/addons
+l /usr/local
+f /etc/passwd
+f /etc/group
+x /bin/sh
+x /bin/bash
+# --- commands of image/ and the lite scripts
+c awk
+c basename
+c bash
+c cat
+c chgrp
+c chmod
+c cksum
+c cmp
+c cp
+c curl
+c cut
+c date
+c dirname
+c env
+c false
+c find
+c grep
+c gzip
+c head
+c hostname
+c id
+c install
+c jq
+c ln
+c ls
+c mkdir
+c mktemp
+c mountpoint
+c mv
+c nice
+c openssl
+c readlink
+c realpath
+c rm
+c sed
+c seq
+c sh
+c sha256sum
+c sleep
+c sort
+c stat
+c sync
+c tail
+c tar
+c touch
+c tr
+c true
+c uname
+c wc
+c xargs
+# --- libraries that are not needed at run time
+# Zulu's AWT, XAWT and sound libraries (the JVM runs headless: no X11, no sound card; the 3.0.2 rootfs lacked them too)
+n libX11.so.6
+n libXext.so.6
+n libXi.so.6
+n libXrender.so.1
+n libXtst.so.6
+n libasound.so.2
