@@ -1,0 +1,159 @@
+sh: 1: ulimit: Illegal option -u
+SMOKE_ENGINES="podman" IMAGE=localhost/openccu-lite-container:3.0.2-amd64 tests/smoke.sh
+== podman, uid 1000
+ok   HTTP API answers on the published port (44935)
+ok   UI page served through lighttpd
+ok   GET / answers 200 without a Location header
+ok   no Location and no HSTS header on the API
+ok   listening beyond loopback: only 8080 and the classic RPC ports (2001 2010 8080 9292)
+ok   classic RPC (OPENCCU_CLASSIC_RPC on by default): port 2010 answers HTTP 503 (no HmIP module behind it yet)
+ok   classicRpcPlain exists, classicRpcTLS does not
+ok   every process has real, effective, saved and fs uid 1000
+ok   no capabilities in any process
+ok   supervisor and services are running (17 processes)
+ok   root file system is read-only
+ok   /data is writable
+ok   /usr/local is /data
+ok   administrator account created
+ok   API answers again after a restart
+ok   account survived the restart
+ok   no TLS certificate is created on the data volume
+ok   hmipserver (HMServer.jar) runs, VirtualDevices has a subscriber
+ok   classic RPC port 9292 answers XML-RPC system.listMethods (VirtualDevices)
+ok   no iptables, firewall, dmesg, systemctl or 'no init control' line in the log
+ok   stop took 3.6s, exit code 0
+== podman, failure paths
+ok   starts without no-new-privileges (no setuid file in the image)
+ok   unwritable /data: exit 1 and a clear message
+ok   bad OPENCCU_HTTP_PORT: exit 1 and a message naming the variable
+ok   missing tmpfs on /var: exit 1 and a clear message
+== podman, options
+ok   starts with OPENCCU_CLASSIC_RPC=off
+ok   OPENCCU_CLASSIC_RPC=off: only port 8080 listens beyond loopback
+ok   port 2010 does not answer with OPENCCU_CLASSIC_RPC=off
+ok   classicRpcPlain removed
+ok   bad OPENCCU_CLASSIC_RPC=maybe: exit 1 and a message naming the variable
+ok   bad OPENCCU_LOCAL_NETWORKS=10.0.0.0/33: exit 1 and a message naming the variable
+ok   bad OPENCCU_HMIP_HEAP_MB=64: exit 1 and a message naming the variable
+ok   OPENCCU_HTTPS_PORT is ignored with one log line
+SMOKE_ENGINES="podman" IMAGE=localhost/openccu-lite-container:3.0.2-amd64 tests/smoke-radio.sh
+== podman, uid 1000, bridge to a fake HB-RF-ETH
+ok   A: every process has uid 1000
+ok   A: no capabilities
+ok   A: root file system is read-only
+ok   A: /run/openccu/raw-uart -> /dev/pts/0
+ok   A: the PTY slave is owned by uid 1000
+ok   B: 3256 bytes PTY -> radio identical
+ok   B: 3256 bytes radio -> PTY identical
+ok   B: detect_radio_module opens the PTY without an error
+ok   B: its first frame (fd ...) reached the radio
+ok   C: idle CPU 1 ticks in 3 s (limit 30)
+ok   F: the running bridge holds no listening socket
+ok   D: bmcond notices that the radio is gone
+ok   D: reconnect to the returning radio
+ok   D: same bmcond process (start time 20983)
+ok   D after reconnect: 3256 bytes PTY -> radio identical
+ok   D after reconnect: 3256 bytes radio -> PTY identical
+ok   D: bmcond survives 200 garbage datagrams
+ok   D after garbage: 3256 bytes PTY -> radio identical
+ok   D after garbage: 3256 bytes radio -> PTY identical
+ok   E: SIGTERM, stop took 0.7s, exit code 0
+ok   E: starts again, link is back
+== podman, no listener
+ok   F: bmcond runs on the bridge network
+ok   F: no listening TCP socket in the container
+ok   F: port 9126 refuses connections inside the container
+ok   F: no answer from the container on port 9126
+ok   F: the binary has no firmware API
+== podman, libusb without hardware
+ok   G: libusb starts and looks for ffff:0001 (not found)
+ok   G: keeps retrying, no /dev/bus/usb in the container
+ok   G: no libusb init error
+== podman, s6 service
+ok   H: OPENCCU_RADIO=eth:...: the link /run/openccu/raw-uart exists
+ok   H: bmcond runs as a service (pid 178)
+ok   H: only BMCOND_USB_DETACH=0 in its environment
+ok   H: bmcond command line is /usr/libexec/openccu-container/bmcond -E 127.0.0.1:52365 --raw-uart=/run/openccu/raw-uart 
+ok   H: every process has uid 1000
+ok   H: OPENCCU_RADIO unset: bmcond is not started
+ok   H: no bmcond process
+ok   H: s6-svstat: down (exitcode 0) 2 seconds, normally up, ready 2 seconds
+ok   H: bad OPENCCU_RADIO: exit 1 and a message naming the variable
+== podman, HmIP server on the PTY
+ok   I: s6 started HMIPServer.jar with the fake module behind the PTY
+ok   I: HMIPServer.jar reads the module through the PTY (TRX adapter state 1: HMIP_TRX_App)
+ok   I: the serial driver's native library loads (java.io.tmpdir on /run, /tmp may be noexec)
+ok   I: HMIPServer.jar holds the PTY open (/run/openccu/raw-uart -> /dev/pts/0)
+ok   I: the fake radio received HMIPServer's first frame (dst=fe cnt=d1 cmd=04 data=)
+ok   I: bmcond started before hmipserver
+ok   I: --memory 1g: -Xmx614m (60 %), rxtx port option set
+     /boot/VERSION trace lines from HMServer: 1
+ok   I: GET radio names the PTY link as the HmIP module
+ok   I: GET services: hmipserver is an s6 service and running
+ok   I: POST radio/restart restarted hmipserver through s6 (pid 201 -> 1640)
+ok   I: OPENCCU_HMIP_HEAP_MB=512: -Xmx512m
+SMOKE_ENGINES="podman" IMAGE=localhost/openccu-lite-container:3.0.2-amd64 tests/smoke-container.sh
+== podman, uid 1000, container mode
+ok   API answers (33639)
+ok   administrator account created
+ok   GET /system/v1/firewall: 501 not available in a container
+ok   GET /system/v1/journal: 501 not available in a container
+ok   GET /system/v1/radio/firmware: 501 not available in a container
+ok   GET /system/v1/storage/usb: 501 not available in a container
+ok   GET /system/v1/ssh: 501 not available in a container
+ok   PUT /system/v1/ssh: 501 not available in a container
+ok   GET /system/v1/certificate: 501 not available in a container
+ok   GET /system/v1/https: 501 not available in a container
+ok   GET /system/v1/addons: 501 not available in a container
+ok   GET /system/v1/hardware: 501 not available in a container
+ok   GET /system/v1/system-update: 501 not available in a container
+ok   GET /system/v1/boot: 501 not available in a container
+ok   GET /system/v1/led: 501 not available in a container
+ok   PUT /system/v1/network: 501 not available in a container
+ok   POST /system/v1/reboot: 501 not available in a container
+ok   POST /system/v1/halt: 501 not available in a container
+ok   POST /system/v1/factory-reset: 501 not available in a container
+ok   GET /system/v1/network: 200
+ok   GET /system/v1/radio: 200
+ok   GET /system/v1/firmware: 200
+ok   GET /system/v1/backup/targets: 200
+ok   GET /system/v1/restore/space: 200
+ok   GET /system/v1/services: 200
+ok   GET /system/v1/status: 200
+ok   GET /system/v1/remote-access: 200
+ok   GET /system/v1/time: 200
+ok   GET /system/v1/hmsl: 200
+ok   GET /auth/v1/state: 200
+ok   services are s6 services
+ok   GET firmware: 200, enabled false until switched on
+ok   the firmware directory is /data/etc/config/firmware and writable by uid 1000
+ok   a hand-made firmware bundle is deployed to /data/etc/config/firmware/9999
+ok   firmware download can be switched on (PUT firmware/settings)
+ok   CA bundle installed for outbound HTTPS
+ok   occulited token (CLI, uid 1000): the token is accepted by the running daemon
+ok   POST auth/v1/tokens creates an API token
+ok   POST backup/run starts without 'must run as root'
+ok   backup prepared (10240 bytes)
+ok   backup downloaded; it holds /usr/local (marker, accounts), not the /usr/local symlink
+ok   restore/check: restore-dl.sbk is an openccu-lite backup, check ok
+ok   restore/apply: staged, restarting
+ok   the container exited and the engine restarted it (restart count 1)
+ok   init-restore applied the backup at start (log: restore: done, boot reason restore)
+ok   marker is back to marker-1, the newer file is gone, /data/tmp emptied
+ok   the administrator account survived the restore (login works)
+ok   synthetic .sbk: restore/check reads a CCU backup with an HmIP identity
+ok   synthetic .sbk: restore/apply refuses it (imported, not restored)
+ok   synthetic .sbk: import-devices accepted
+ok   the container restarted after the import
+ok   imported: HmIP identity and address file on /data (the backup's other files are not taken)
+ok   after the restarts every process still has uid 1000
+== podman, container network (uid 4711)
+ok   only 8080 is published (classic RPC ports are not)
+ok   classic RPC from a second container (172.30.61.4 -> 172.30.61.2:9292/groups): XML-RPC system.listMethods answers
+ok   port 2010 answers HTTP 503 from the second container (no HmIP module behind it)
+ok   pairing request from 172.30.61.4 (container network 172.30.61.0/24) accepted
+ok   OPENCCU_LOCAL_NETWORKS=10.99.0.0/16: pairing from 172.30.61.4 refused (403, logged)
+ok   login through the proxy works
+ok   recorded: the session cookie is NOT Secure behind a proxy with X-Forwarded-Proto: https (lighttpd replaces the header)
+ok   occulited sees the proxy's address (172.30.61.5), not the X-Forwarded-For the client sent (203.0.113.9)
+     webauthn info through the proxy: {"here":true,"name":"34138d282919.dns.podman","offer":"autofill","passkeys":false,"registered":false}

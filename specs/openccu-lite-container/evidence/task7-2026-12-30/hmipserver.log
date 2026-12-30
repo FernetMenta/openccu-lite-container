@@ -1,0 +1,100 @@
+2026-12-30 08:23:32.215368646  Init Hardware Info
+2026-12-30 08:23:32.215766573  java.io.FileNotFoundException: /boot/VERSION (No such file or directory)
+2026-12-30 08:23:32.216208779  	at java.base/java.io.FileInputStream.open0(Native Method)
+2026-12-30 08:23:32.216415224  	at java.base/java.io.FileInputStream.open(Unknown Source)
+2026-12-30 08:23:32.216419187  	at java.base/java.io.FileInputStream.<init>(Unknown Source)
+2026-12-30 08:23:32.216423964  	at java.base/java.io.FileInputStream.<init>(Unknown Source)
+2026-12-30 08:23:32.216426113  	at de.eq3.lib.util.HardwareInfo.<init>(HardwareInfo.java:22)
+2026-12-30 08:23:32.216427705  	at de.eq3.lib.util.HardwareInfo.<clinit>(HardwareInfo.java:10)
+2026-12-30 08:23:32.216641873  	at de.eq3.ccu.server.internal.HMServerConfiguration.setDefaults(HMServerConfiguration.java:53)
+2026-12-30 08:23:32.216645336  	at de.eq3.ccu.server.internal.HMServerConfiguration.<init>(HMServerConfiguration.java:41)
+2026-12-30 08:23:32.216646706  	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(Unknown Source)
+2026-12-30 08:23:32.216647928  	at java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Unknown Source)
+2026-12-30 08:23:32.216649076  	at java.base/java.lang.reflect.Constructor.newInstance(Unknown Source)
+2026-12-30 08:23:32.217041004  	at de.eq3.lib.util.dynamics.GenericFactory.createInstance(GenericFactory.java:64)
+2026-12-30 08:23:32.217045504  	at de.eq3.ccu.server.BaseHMServer.setConfig(BaseHMServer.java:67)
+2026-12-30 08:23:32.217046707  	at de.eq3.ccu.server.ip.HMIPServer.main(HMIPServer.java:140)
+2026-12-30 08:23:34.692294005  <6>de.eq3.cbcs.server.core.otau.AbstractUpdateSubsystem [vert.x-eventloop-thread-7] SYSTEM: DeviceBackgroundUpdateSubsystem Verticle or Worker started
+2026-12-30 08:23:34.692301135  <6>de.eq3.cbcs.server.core.otau.AbstractUpdateSubsystem [vert.x-eventloop-thread-0] SYSTEM: DeviceLiveUpdateSubsystem Verticle or Worker started
+2026-12-30 08:23:34.692303227  <6>de.eq3.cbcs.server.core.live_otau.DeviceLiveUpdateSubsystem [vert.x-eventloop-thread-0] SYSTEM: DeviceLiveUpdateSubsystem started
+2026-12-30 08:23:35.884284948  <6>de.eq3.cbcs.server.core.otau.util.FirmwareLoaderFileSystem [vert.x-worker-thread-0] SYSTEM: Firmware update directory is set to /etc/config/firmware
+2026-12-30 08:23:35.884539227  <6>de.eq3.cbcs.server.core.otau.util.FirmwareLoaderFileSystem [vert.x-worker-thread-0] SYSTEM: FirmwareLoaderFileSystem Verticle or Worker started
+2026-12-30 08:23:35.973337093  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] TRX adapter state 1: DualCoPro_App
+2026-12-30 08:23:35.973391223  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] TRX adapter application is already running or started
+2026-12-30 08:23:35.973764132  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] No NWK, try to set address ...
+2026-12-30 08:23:35.973906336  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Try to set radio address 11642140...
+2026-12-30 08:23:35.995080442  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Set max send attempts for 3014F711A0001F5F298D7FC1 to 3
+2026-12-30 08:23:36.015637751  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Try to get application version...
+2026-12-30 08:23:36.126915136  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Application version 4.4.22
+2026-12-30 08:23:36.127060099  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Bootloader version 1.0.1
+2026-12-30 08:23:36.127175229  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] hmos version 1.66.0
+2026-12-30 08:23:41.384186441  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-7] SYSTEM ADVICE: pre-conditions for deployment of LegacyBackendNotificationHandler still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:41.393752362  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-0] SYSTEM ADVICE: pre-conditions for deployment of LegacyAPIWorker still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:41.395261626  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-1] SYSTEM ADVICE: pre-conditions for deployment of LegacyNotificationHandler still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:41.395266700  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-4] SYSTEM ADVICE: pre-conditions for deployment of LocalServerFirmwareUpdateInitialization still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:41.395379719  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-4] SYSTEM ADVICE: pre-conditions for deployment of RouteManagementWorker still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:41.409896304  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-6] SYSTEM ADVICE: pre-conditions for deployment of LegacyInitializion still not met - check deployment configuration  (still unfulfilled: [legacy.api.worker][connector.open])
+2026-12-30 08:23:41.409925193  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-5] SYSTEM ADVICE: pre-conditions for deployment of BackboneWorker still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:45.538917245  <3>de.eq3.cbcs.lib.nrjavaserialdevice.internal.SerialFrameDecoder [RXTXPortMonitor(/run/openccu/raw-uart)] Last frame was not complete. Aborting decoding of that frame.
+2026-12-30 08:23:48.362569573  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-0] SYSTEM ADVICE: long-lasting deployment, check deployment configuration - currently deployed 22 out of 29
+2026-12-30 08:23:48.383285289  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-7] SYSTEM ADVICE: pre-conditions for deployment of LegacyBackendNotificationHandler still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:48.386094706  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-0] SYSTEM ADVICE: pre-conditions for deployment of LegacyAPIWorker still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:48.411579938  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-4] SYSTEM ADVICE: pre-conditions for deployment of LocalServerFirmwareUpdateInitialization still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:48.411761383  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-4] SYSTEM ADVICE: pre-conditions for deployment of RouteManagementWorker still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:48.413446500  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-1] SYSTEM ADVICE: pre-conditions for deployment of LegacyNotificationHandler still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:48.415058135  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-5] SYSTEM ADVICE: pre-conditions for deployment of BackboneWorker still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:48.415236469  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-6] SYSTEM ADVICE: pre-conditions for deployment of LegacyInitializion still not met - check deployment configuration  (still unfulfilled: [legacy.api.worker][connector.open])
+2026-12-30 08:23:55.383868617  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-7] SYSTEM ADVICE: pre-conditions for deployment of LegacyBackendNotificationHandler still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:55.409966370  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-6] SYSTEM ADVICE: pre-conditions for deployment of LegacyInitializion still not met - check deployment configuration  (still unfulfilled: [legacy.api.worker][connector.open])
+2026-12-30 08:23:55.409975314  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-1] SYSTEM ADVICE: pre-conditions for deployment of LegacyNotificationHandler still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:55.411362393  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-4] SYSTEM ADVICE: pre-conditions for deployment of LocalServerFirmwareUpdateInitialization still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:55.411370282  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-5] SYSTEM ADVICE: pre-conditions for deployment of BackboneWorker still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:55.411540356  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-4] SYSTEM ADVICE: pre-conditions for deployment of RouteManagementWorker still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:23:55.419311919  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-0] SYSTEM ADVICE: pre-conditions for deployment of LegacyAPIWorker still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:24:02.351413514  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-0] SYSTEM ADVICE: long-lasting deployment, check deployment configuration - currently deployed 22 out of 29
+2026-12-30 08:24:02.378400103  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-4] SYSTEM ADVICE: pre-conditions for deployment of LocalServerFirmwareUpdateInitialization still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:24:02.379668052  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-4] SYSTEM ADVICE: pre-conditions for deployment of RouteManagementWorker still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:24:02.383202878  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-7] SYSTEM ADVICE: pre-conditions for deployment of LegacyBackendNotificationHandler still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:24:02.386072591  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-0] SYSTEM ADVICE: pre-conditions for deployment of LegacyAPIWorker still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:24:02.401623402  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-5] SYSTEM ADVICE: pre-conditions for deployment of BackboneWorker still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:24:02.401631420  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-1] SYSTEM ADVICE: pre-conditions for deployment of LegacyNotificationHandler still not met - check deployment configuration  (still unfulfilled: [connector.open])
+2026-12-30 08:24:02.415208002  <4>de.eq3.vertx.manager.management.VertxManager [vert.x-eventloop-thread-6] SYSTEM ADVICE: pre-conditions for deployment of LegacyInitializion still not met - check deployment configuration  (still unfulfilled: [legacy.api.worker][connector.open])
+2026-12-30 08:24:31.743585056  Init Hardware Info
+2026-12-30 08:24:31.746602399  java.io.FileNotFoundException: /boot/VERSION (No such file or directory)
+2026-12-30 08:24:31.746608510  	at java.base/java.io.FileInputStream.open0(Native Method)
+2026-12-30 08:24:31.746609825  	at java.base/java.io.FileInputStream.open(Unknown Source)
+2026-12-30 08:24:31.746610955  	at java.base/java.io.FileInputStream.<init>(Unknown Source)
+2026-12-30 08:24:31.746612084  	at java.base/java.io.FileInputStream.<init>(Unknown Source)
+2026-12-30 08:24:31.746613159  	at de.eq3.lib.util.HardwareInfo.<init>(HardwareInfo.java:22)
+2026-12-30 08:24:31.746614233  	at de.eq3.lib.util.HardwareInfo.<clinit>(HardwareInfo.java:10)
+2026-12-30 08:24:31.746615566  	at de.eq3.ccu.server.internal.HMServerConfiguration.setDefaults(HMServerConfiguration.java:53)
+2026-12-30 08:24:31.746618362  	at de.eq3.ccu.server.internal.HMServerConfiguration.<init>(HMServerConfiguration.java:41)
+2026-12-30 08:24:31.746622733  	at java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(Unknown Source)
+2026-12-30 08:24:31.746624159  	at java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Unknown Source)
+2026-12-30 08:24:31.746625436  	at java.base/java.lang.reflect.Constructor.newInstance(Unknown Source)
+2026-12-30 08:24:31.746627603  	at de.eq3.lib.util.dynamics.GenericFactory.createInstance(GenericFactory.java:64)
+2026-12-30 08:24:31.746628733  	at de.eq3.ccu.server.BaseHMServer.setConfig(BaseHMServer.java:67)
+2026-12-30 08:24:31.746629899  	at de.eq3.ccu.server.ip.HMIPServer.main(HMIPServer.java:140)
+2026-12-30 08:24:34.091077581  <6>de.eq3.cbcs.server.core.otau.AbstractUpdateSubsystem [vert.x-eventloop-thread-0] SYSTEM: DeviceBackgroundUpdateSubsystem Verticle or Worker started
+2026-12-30 08:24:34.095097057  <6>de.eq3.cbcs.server.core.otau.AbstractUpdateSubsystem [vert.x-eventloop-thread-5] SYSTEM: DeviceLiveUpdateSubsystem Verticle or Worker started
+2026-12-30 08:24:34.095105946  <6>de.eq3.cbcs.server.core.live_otau.DeviceLiveUpdateSubsystem [vert.x-eventloop-thread-5] SYSTEM: DeviceLiveUpdateSubsystem started
+2026-12-30 08:24:35.258991750  <6>de.eq3.cbcs.server.core.otau.util.FirmwareLoaderFileSystem [vert.x-worker-thread-1] SYSTEM: Firmware update directory is set to /etc/config/firmware
+2026-12-30 08:24:35.259217695  <6>de.eq3.cbcs.server.core.otau.util.FirmwareLoaderFileSystem [vert.x-worker-thread-1] SYSTEM: FirmwareLoaderFileSystem Verticle or Worker started
+2026-12-30 08:24:35.327729772  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] TRX adapter state 1: DualCoPro_App
+2026-12-30 08:24:35.328518052  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] TRX adapter application is already running or started
+2026-12-30 08:24:35.328524256  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] No NWK, try to set address ...
+2026-12-30 08:24:35.328526275  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Try to set radio address 11642140...
+2026-12-30 08:24:35.349444084  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Set max send attempts for 3014F711A0001F5F298D7FC1 to 3
+2026-12-30 08:24:35.370143874  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Try to get application version...
+2026-12-30 08:24:35.484421453  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Application version 4.4.22
+2026-12-30 08:24:35.484429620  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Bootloader version 1.0.1
+2026-12-30 08:24:35.484431527  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] hmos version 1.66.0
+2026-12-30 08:24:35.611127184  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] MCU type: CC1310
+2026-12-30 08:24:35.717424441  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Duty Cycle: 0.0
+2026-12-30 08:24:35.717589071  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] set DutyCycle limit to ffffffc8
+2026-12-30 08:24:35.822901824  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Set Duty Cycle Limit
+2026-12-30 08:24:35.843443817  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Current Security Counter: 497628416
+2026-12-30 08:24:35.849999339  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Update security counter to calculation: 497628687
+2026-12-30 08:24:35.983749167  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] TRX adapter has no linkpartner
+2026-12-30 08:24:35.989399204  <6>de.eq3.cbcs.server.local.base.internal.HMIPTRXInitialResponseListener [RXTXPortMonitor(/run/openccu/raw-uart)] Adapter with Access Point id 3014F711A0001F5F298D7FC1 initialized
+2026-12-30 08:24:36.778240369  <6>de.eq3.cbcs.server.core.otau.DeviceBackgroundUpdateSubsystem [vert.x-eventloop-thread-0] SYSTEM: Checking all devices on all accesspoints for updates
