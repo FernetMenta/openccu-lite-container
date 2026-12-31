@@ -50,9 +50,10 @@ This needs an engine that creates the container again from its definition at eve
 | Podman, Quadlet `.kube` or `.container` with `Restart=always` | works. Put `RestartSec=5` in `[Service]` |
 | Docker, Docker Compose with `restart: always` or `unless-stopped` | works (not `on-failure`: the container ends with status 0) |
 | `podman run --restart=always`, `podman restart`, a restart policy in the pod YAML | restart with the **old** node, the module is not found. Remove the container and run it again (`podman run --replace`) |
-If the module is still unplugged when the container is created again, the symlink is missing and the start fails. A Quadlet unit with `Restart=always`
-keeps trying and starts once the module is back. Docker does not try again: start the container with `docker start` (or `docker compose up -d`)
-after the module is plugged in.
+A container set up for a USB module does not start without it. If the module is unplugged when the container is created, at the first
+start or after a re-plug, the symlink is missing and the start fails: there is no web UI and no API until the module is back. A Quadlet unit
+with `Restart=always` keeps trying and starts once the module is back. Docker does not try again: start the container with `docker start` (or
+`docker compose up -d`) after the module is plugged in. To run the CCU without the module, remove the device and set `OPENCCU_RADIO=none`.
 On a host where `hb_rf_usb_2` (piVCCU) still holds the module, the bridge detaches that driver. It logs `usb: detached kernel driver hb_rf_usb_2 from interface 0`
 and attaches the driver again when it ends.
 ### Messages
