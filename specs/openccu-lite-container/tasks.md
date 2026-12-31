@@ -23,16 +23,16 @@ Requirement references are to `requirements.md`.
 ## Open tasks, in the order of work
 
 - [ ] 7. HB-RF-USB-2 on real hardware (`pi-home.green`) — _Req 3, 4, 7_
-  - State: three windows done (2026-12-30) and the ioBroker test (2026-12-31, HmIP-RF only, shared mode). Re-plug recovery is implemented
-    (commit 2ddfc3e, image `3.1.0-rc.0-dev-r3`); its hardware test is pending.
-  - Next: the re-plug hardware test, about 30 minutes: [notes/replug-hardware-test-plan.md](notes/replug-hardware-test-plan.md). It also covers the
-    rootful Quadlet `.kube` under systemd on the Pi, the leftover of Task 9.
+  - State: three windows done (2026-12-30), the ioBroker test (2026-12-31, HmIP-RF only, shared mode) and the re-plug test (2026-12-31,
+    image `3.1.0-rc.0-dev-r3`): two re-plugs recovered by themselves in about 40 s, the bridge detaches `hb_rf_usb_2` unprivileged, the rootful
+    Quadlet `.kube` works (leftover of Task 9). Evidence: [evidence/replug-test-2026-12-31.md](evidence/replug-test-2026-12-31.md).
   - Remaining:
-    - Re-plug test (udev rule and `/dev/openccu-radio`, exit with status 76 and restart by systemd, unplugged at restart, optional flapping), the way back.
+    - Next window: the jemalloc check of Task 21 with a dev image that has it (`3.1.0-rc.0-dev-r4`), see [notes/task21-pi-check.md](notes/task21-pi-check.md).
+    - Manager device pictures: it fetches them from port 80, lighttpd listens on 8080 (evidence/replug-test-2026-12-31.md).
     - Cosmetic "Via HB-RF-ETH@bmcond" on the Interfaces page (patch 0009; may go with the PR #3 rework in Task 25).
     - ioBroker findings: no pairing code in the `hm-rpc` dialog, the `groups` session warning, the Manager 503 gap at start.
     - ioBroker with BidCos-RF (skipped by the user in the 2026-12-31 round).
-    - Deferred by the user: device firmware update (see Task 23), 24 h soak.
+    - Deferred by the user: device firmware update (see Task 23), 24 h soak, the flapping check.
   - Decisions that still apply: production only in agreed windows, each phase approved, old system always restored (2026-12-28); udev rule stays installed (2026-12-31).
     Start without the board (user, 2026-12-31): accepted as it is and documented (docs/radio.md): a container set up for a USB module does not
     start without it; no placeholder or bridge change (investigation: `.agents/tasks/start-without-board/report.md`).
