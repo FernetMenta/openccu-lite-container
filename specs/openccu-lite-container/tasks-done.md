@@ -449,7 +449,7 @@ Status as of 2026-12-29 (Task 7 postponed, Task 17 done, Task 19 done: the image
 
 ## Task 21 (task still open, see tasks.md)
 
-- [ ] 21. jemalloc and malloc arena cap — _user, 2026-12-29_
+- [x] 21. jemalloc and malloc arena cap — _user, 2026-12-29_
   - After Task 20 and Task 12 Step 2 (both change the s6 run scripts). Same scheme as
     ioBroker.container-image (`IOB_USE_JEMALLOC`, `IOB_MALLOC_ARENA_MAX`, its Dockerfile comment and
     docs/environment-variables.md "Allocator memory retention").
@@ -472,6 +472,11 @@ Status as of 2026-12-29 (Task 7 postponed, Task 17 done, Task 19 done: the image
         - Check Debian's arm64 jemalloc with 16 KiB pages on the Pi 5 (the VM test was removed 2026-12-31). Document both variables in `docs/`.
         - Later on the Pi: compare HMIPServer's RSS over a few days with and without jemalloc.
       - Decision that applies: same scheme as ioBroker.container-image (user, 2026-12-29).
+
+  - Done 2026-12-31 (user): implemented in commit 0c2600b; checked on the Pi 5 (16 KiB kernel) with `3.1.0-rc.0-dev-r4` and `OPENCCU_RADIO=none`:
+    start line `openccu: memory: MALLOC_ARENA_MAX=2, jemalloc in the Homematic Manager`, no page size message, the Manager (4.0.3) has jemalloc
+    mapped and `MALLOC_ARENA_MAX=2`, no restart in 3 minutes, RSS 94.8 MB; lighttpd and occulited have `MALLOC_ARENA_MAX=2` and no jemalloc.
+    Later (noted under Task 7): HMIPServer's environment in a window with the radio; HMIPServer's RSS over a few days with and without jemalloc.
 
 ## Task 22
 

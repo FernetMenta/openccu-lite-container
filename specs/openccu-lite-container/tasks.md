@@ -27,7 +27,8 @@ Requirement references are to `requirements.md`.
     image `3.1.0-rc.0-dev-r3`): two re-plugs recovered by themselves in about 40 s, the bridge detaches `hb_rf_usb_2` unprivileged, the rootful
     Quadlet `.kube` works (leftover of Task 9). Evidence: [evidence/replug-test-2026-12-31.md](evidence/replug-test-2026-12-31.md).
   - Remaining:
-    - Next window: the jemalloc check of Task 21 with a dev image that has it (`3.1.0-rc.0-dev-r4`), see [notes/task21-pi-check.md](notes/task21-pi-check.md).
+    - Next window with the radio: HMIPServer has `MALLOC_ARENA_MAX=2` and no jemalloc (Task 21). Later, after the migration: HMIPServer's RSS
+      over a few days with and without jemalloc.
     - Manager device pictures: it fetches them from port 80, lighttpd listens on 8080 (evidence/replug-test-2026-12-31.md).
     - Cosmetic "Via HB-RF-ETH@bmcond" on the Interfaces page (patch 0009; may go with the PR #3 rework in Task 25).
     - ioBroker findings: no pairing code in the `hm-rpc` dialog, the `groups` session warning, the Manager 503 gap at start.
@@ -67,10 +68,6 @@ Requirement references are to `requirements.md`.
   - State: out of scope today (Requirements 2.1, 4.2). The read-only test in the Task 7 window was positive (handover).
   - Remaining: look into `hmip-copro-update.jar` over the bridge's PTY, as a mode of `rfbridge` or a service started on request; then decide whether it becomes a feature, with a recovery path for a failed flash.
 
-- [ ] 21. jemalloc and malloc arena cap — _user, 2026-12-29_
-  - State: implemented (commit 0c2600b, 2026-12-31): jemalloc preloaded into the Manager (`OPENCCU_USE_JEMALLOC`), `MALLOC_ARENA_MAX=2` for every glibc
-    process (`OPENCCU_MALLOC_ARENA_MAX`), checked and logged at start, documented. Tested on amd64; Debian's arm64 jemalloc is built for 64 KiB pages.
-  - Remaining: the check on the Pi 5 ([notes/task21-pi-check.md](notes/task21-pi-check.md)); later, HMIPServer's RSS over a few days with and without jemalloc.
 - [ ] 8. HB-RF-ETH — _Req 3_
   - State: emulator test exists.
   - Remaining: community testers for real modules (checklist).
