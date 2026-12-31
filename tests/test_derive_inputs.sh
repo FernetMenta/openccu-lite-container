@@ -3,6 +3,8 @@
 # from openccu-lite v3.0.2), and full runs of derive-inputs.sh against local git repositories and a local HTTP server through the
 # environment overrides (no internet, no engine). Needs git, jq, curl and python3. Run: tests/test_derive_inputs.sh
 set -u
+# On a runner this points at the real job summary; only the test below that sets its own file may write a summary.
+unset GITHUB_STEP_SUMMARY
 here=$(cd "$(dirname "$0")" && pwd)
 root=$here/..
 script=$root/build/scripts/derive-inputs.sh
