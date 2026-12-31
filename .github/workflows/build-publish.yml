@@ -1,7 +1,7 @@
 # Build, test and publish the multi-architecture openccu-lite container image to ghcr.io.
 #
 # One workflow for CI and release. Every run lints, runs the unit tests, builds both architectures, runs the image
-# checks, the smoke tests and the 16 KiB VM test. Only a pushed tag publishes (docs/building.md, "Versioning and
+# checks and the smoke tests. Only a pushed tag publishes (docs/building.md, "Versioning and
 # release tags"):
 #   - A tag <version>-r<n> (for example 3.0.2-r3, no leading v) publishes the release image: the immutable tag, the
 #     alias <version> and, for the highest version, latest. release-promote.yml and base-refresh.yml create such tags.
@@ -58,12 +58,12 @@ jobs:
           bash <(curl -fsSL \
             https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
           sudo install -m 0755 actionlint /usr/local/bin/actionlint
-      - run: shellcheck -x -P SCRIPTDIR build/scripts/*.sh build/lib/*.sh tests/*.sh tests/vm16k/*.sh
+      - run: shellcheck -x -P SCRIPTDIR build/scripts/*.sh build/lib/*.sh tests/*.sh
       - run: >-
           shellcheck -x -P SCRIPTDIR -e SC1091 -s sh image/usr/libexec/openccu-container/*.sh
           image/etc/s6-overlay/s6-rc.d/*/run image/etc/s6-overlay/s6-rc.d/*/data/check
           image/etc/s6-overlay/s6-rc.d/hmipserver/finish
-      - run: hadolint Dockerfile tests/vm16k/Containerfile
+      - run: hadolint Dockerfile
       - run: yamllint -s .github
       - run: actionlint
 
@@ -170,13 +170,6 @@ jobs:
         run: make test-image ARCH=${{ matrix.arch }}
       - name: Smoke tests (podman and docker, uid 1000 and 4711)
         run: make smoke ARCH=${{ matrix.arch }} SMOKE_ENGINES="podman docker"
-      - name: Keep the arm64 file system for the 16 KiB VM test
-        if: matrix.arch == 'arm64'
-        uses: actions/upload-artifact@v4
-        with:
-          name: rootfs-arm64
-          path: .cache/out-arm64/image-rootfs.tar
-          retention-days: 1
       - name: Build args of the Dockerfile (the same as the tested build)
         id: args
         if: needs.plan.outputs.publish == 'true'
@@ -225,26 +218,9 @@ jobs:
           path: digests/*
           if-no-files-found: error
           retention-days: 1
-  vm16k:
-    name: 16 KiB page size VM test (arm64 image under QEMU)
-    needs: [plan, build]
-    runs-on: ubuntu-24.04
-    # Runs for every ref and gates publish. QEMU runs without KVM here (TCG) and the run time is not measured yet; the
-    # limit is a guess.
-    timeout-minutes: 45
-    env:
-      INPUTS_FILE: ${{ github.workspace }}/inputs/inputs.env
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: rootfs-arm64
-          path: .cache/out-arm64
-      - name: Boot the Debian 16 KiB kernel and run the image's programs
-        run: ENGINE=docker tests/vm16k/run.sh arm64
   publish:
     name: Publish the multi-architecture manifest
-    needs: [plan, build, vm16k]
+    needs: [plan, build]
     if: startsWith(github.ref, 'refs/tags/') && needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:

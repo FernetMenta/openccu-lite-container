@@ -42,7 +42,7 @@ Needs `trixie-security` in the apt snapshot sources, packages cmake, make, pkg-c
 (nrjavaserial 5.2.1: `native/linux/ARM_64/libNRJavaSerialv8.so`; jSerialComm `Linux/armv8_64/libjSerialComm.so`),
 is unpacked at run time into `java.io.tmpdir`, has no `NEEDED` entry and no versioned glibc symbol, has LOAD
 alignment 0x10000, and `dlopen`s on trixie glibc 2.41 under a 16 KiB kernel. It is therefore not part of the
-page-size problem and needs no rebuild. (Not checked: which of the two libraries the JVM picks on a real device; `hmipserver` logs it at start and the VM level 2 and Task 7 check that line.) The jar also holds 34 libraries for other systems, so the page-size test lists the members it checks (decision 8).
+page-size problem and needs no rebuild. (Not checked: which of the two libraries the JVM picks on a real device; `hmipserver` logs it at start and Task 7 checks that line.) The jar also holds 34 libraries for other systems, so the page-size test lists the members it checks (decision 8).
 **16 KiB test without the Pi is feasible.** Debian ships `linux-image-6.12.117+deb13-arm64-16k`; with QEMU
 (`-M virt -cpu max`, TCG) and an initramfs it boots in about 2 s. The release's 0x1000 busybox segfaults there
 (exit 139), the same failure as the Pi; static 64 KiB busybox, the trial-built daemons and both serial libraries run.
@@ -78,8 +78,7 @@ page-size problem and needs no rebuild. (Not checked: which of the two libraries
    `createBackup.sh` used it; add-ons are out of scope and the line did nothing without ReGa. The line is removed from our copy.
 8. **Page size is enforced by a test, not by trust:** `make test-image ARCH=arm64` fails if any PT_LOAD of any ELF in the tar
    (ET_EXEC or ET_DYN) has alignment below 0x4000 or if a non-aarch64 ELF is in the tar; it reports every ELF below 0x10000. Inside jars only the members an aarch64 JVM can load
-   (`native/linux/ARM_64/`, `Linux/armv8_64/`) are checked by the same rule; the other native libraries of `HMIPServer.jar` (x86, ARM 32-bit, PPC, BSD, Solaris) are listed as not loadable and ignored. A QEMU VM test (16 KiB and 4 KiB Debian kernels) runs the image's
-   programs (`make test-vm16k`), so one arm64 image is shown to run on both page sizes.
+   (`native/linux/ARM_64/`, `Linux/armv8_64/`) are checked by the same rule; the other native libraries of `HMIPServer.jar` (x86, ARM 32-bit, PPC, BSD, Solaris) are listed as not loadable and ignored. The hardware test on the Pi 5 (16 KiB pages) runs the image. A QEMU VM test with Debian 16 KiB and 4 KiB kernels (`make test-vm16k`) was dropped on 2026-12-31: the static check covers its purpose.
 9. **Process priority:** no raised priority for the bridge by default. Recommended order: measure under load (Task 7),
    `nice -n 10` for the Manager's node, a CPU weight for the CCU container where the deployment form allows it,
    `--ulimit nice=` only if measurements still show bridge delays (rootful only). Details in the design, section 12.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Export the file system of the runtime stage as a tar, for the tests on a rootfs (tests/image-static.sh, tests/vm16k) and for the
+# Export the file system of the runtime stage as a tar, for the tests on a rootfs (tests/image-static.sh) and for the
 # comparison with an earlier build (build/scripts/compare-rootfs.sh).
 #
 #   build/scripts/export-rootfs.sh [amd64|arm64]

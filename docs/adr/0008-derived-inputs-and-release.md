@@ -22,7 +22,7 @@ scheme, a promotion workflow and a weekly base refresh, and the user asked for t
    Not from openccu-lite: s6-overlay is the latest release; the Homematic Manager is the newest stable release that is compatible with
    the openccu-lite version (`requires.lite` in the Manager's add-on manifest, see occulited's manifest format; the newest release when
    none declares a requirement). Checksums come from the release pages. Every resolved value is in the build log, the image labels
-   and `/usr/share/openccu-container/inputs.txt`. `versions.env` keeps only the test tooling pins of the 16 KiB VM test.
+   and `/usr/share/openccu-container/inputs.txt`. `versions.env` holds no pins any more (the pins of the 16 KiB VM test were dropped with that test on 2026-12-31).
 3. **No reproducible OS patch level.** Both Debian bases use the moving tag `debian:trixie-slim`, apt reads the normal archive plus
    `trixie-security`, and there is no `snapshot.debian.org`. The lighttpd package is rebuilt from Debian's current source with the
    openccu-lite patch; a patch that no longer applies stops the build. The guard that failed the install when apt would upgrade a package
@@ -47,6 +47,5 @@ scheme, a promotion workflow and a weekly base refresh, and the user asked for t
   `inputs.txt` record what a build contains. The refresh rebuild derives again.
 * The refresh does not see a Debian update that arrives without a new `debian:trixie-slim` image.
 * The derivation needs the network (GitHub, `git.openccu-lite.de`, Azul, Docker Hub); `INPUTS_FILE` lets a build run on a saved result.
-* The 16 KiB VM test keeps pinned tooling (kernels from a snapshot) because it is test tooling, not part of the image.
 * Not verifiable without GitHub: the three workflows end to end, `RELEASE_PAT` triggering the build, the push to ghcr.io, the availability of
   the arm64 runner and the run time of the VM test in CI.

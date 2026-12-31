@@ -15,7 +15,7 @@ Dockerfile (heredocs, build stages, `runtime`, `verify`), a `build/scripts/build
    `docker buildx build` only. Host entry scripts live in `build/scripts/` (`build-local.sh`, `export-rootfs.sh`,
    `compare-rootfs.sh`, `www-manifest.sh`), code and data used inside stages or by unit tests in `build/lib/`. `scripts/`, the
    `Containerfile*` files and the host-side fetch and build steps are gone. The Makefile is a thin wrapper (`build`, `build-multi`,
-   `export`, `test-image`/`verify`, `import`, `test`, `test-vm16k`, `smoke`, `lint`, `www-manifest`, `clean`).
+   `export`, `test-image`/`verify`, `import`, `test`, `smoke`, `lint`, `www-manifest`, `clean`).
 2. **`versions.env` is the only source of pins.** *(Replaced by ADR 0008: the inputs are derived.)* `build/lib/build-args.sh` passes each key the Dockerfile declares as `ARG KEY`
    (no default) as `--build-arg`; a declared key that `versions.env` lacks fails before the build. Downloads use
    `ADD --checksum=sha256:<pin>`, git sources `ADD --keep-git-dir=true <repo>#<commit>` plus a `RUN` that checks `git rev-parse HEAD`.
@@ -41,7 +41,7 @@ Dockerfile (heredocs, build stages, `runtime`, `verify`), a `build/scripts/build
    can compare the digest.
 7. **Equivalence with the previous image is functional, not byte-equal.** The file list and checksums are compared with
    `build/scripts/compare-rootfs.sh`; differences are reported per group with a reason, function is shown by the smoke tests
-   (amd64, Podman, uid 1000) and the 16 KiB VM test (arm64).
+   (amd64, Podman, uid 1000), the static alignment check of `make test-image` and the hardware test on the Pi 5 (arm64). The QEMU 16 KiB VM test that was part of this was dropped on 2026-12-31.
 ## Removed with decision 4
 The data-unpacking userland stage and its helpers: `userland.py` (simulation parser, script listing, slim path filter by hand, dpkg
 status patching, package list), `userland-scripts-reviewed.txt` (the maintainer-script guard), the use of openccu-lite's

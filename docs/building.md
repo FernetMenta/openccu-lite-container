@@ -78,7 +78,7 @@ published images when `debian:trixie-slim` is newer than the image. `build-local
 use a stale copy of the base.
 Consequences: two builds of the same openccu-lite version at different times can differ in Debian packages, `PACKAGES.txt` lists
 what a build contains, and the `apt-get -s install` simulation in the build log shows which packages of the base image the archive had
-already replaced. The pins that remain in `versions.env` are test tooling only (the 16 KiB VM test).
+already replaced.
 
 ## Single vs multi
 
@@ -195,7 +195,7 @@ would tag. A manual `release-promote.yml` run needs the `version` input (for exa
 
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
-| `build-publish.yml` | push to `main`, pull requests, tags `<version>-r<n>` and `<version>-dev-r<n>`, manual | lint (shellcheck, hadolint, yamllint, actionlint); plan (parse the tag, or take the newest stable openccu-lite version, derive the inputs once, `make test`); per architecture on a native runner: build, `make test-image`, smoke tests; the 16 KiB VM test of the arm64 image under QEMU. All of this runs for every trigger. Only a tag then pushes by digest and creates the multi-architecture manifest with its tags. Other runs build `<version>-dev-r0` and publish nothing. Lint does not gate the publish. |
+| `build-publish.yml` | push to `main`, pull requests, tags `<version>-r<n>` and `<version>-dev-r<n>`, manual | lint (shellcheck, hadolint, yamllint, actionlint); plan (parse the tag, or take the newest stable openccu-lite version, derive the inputs once, `make test`); per architecture on a native runner: build, `make test-image`, smoke tests. All of this runs for every trigger. Only a tag then pushes by digest and creates the multi-architecture manifest with its tags. Other runs build `<version>-dev-r0` and publish nothing. Lint does not gate the publish. |
 | `release-promote.yml` | tags `<version>` and `<version>.<n>`, manual | signal to `<version>-r<n>` (above) |
 | `base-refresh.yml` | weekly, manual | base refresh (above) |
 
@@ -225,7 +225,7 @@ public in the package settings if the image is meant to be public.
 Other scripts in `build/scripts/`:
 
 * `export-rootfs.sh <amd64|arm64>` builds the stage `rootfs-tar` and writes `.cache/out-<arch>/image-rootfs.tar` (the file system of
-  the image) and `.cache/out-<arch>/debian-base.tar` (the Debian base root). `make test-image`, `make test-vm16k` and `compare-rootfs.sh` read them.
+  the image) and `.cache/out-<arch>/debian-base.tar` (the Debian base root). `make test-image` and `compare-rootfs.sh` read them.
 * `compare-rootfs.sh OLD.tar NEW.tar [OLD.json NEW.json]` compares two file system tars member by member (type, mode, owner, link
   target, size, sha256; no mtimes) and, with the `inspect` JSON of both images, the image configuration.
 * `derive-inputs.sh <version> [file]` derives the inputs (above); `make derive OPENCCU_LITE_VERSION=3.0.3` runs it.
@@ -276,11 +276,9 @@ Stage names are lower case. "Build platform" stages cross compile or only handle
 1. `make test` (unit tests), then `make build OPENCCU_LITE_VERSION=<version>`. There is nothing to edit: the derivation reads the new
    tag. The build fails with a message when a patch of this repository no longer applies, a checksum differs or the upstreams disagree.
 2. When the web files change, run `build/scripts/www-manifest.sh` and review the diff of `tests/www-manifest.txt`.
-3. `make test-image`, `make smoke`, and for arm64 `make test-vm16k ARCH=arm64`.
+3. `make test-image` and `make smoke`.
 4. Release: push the signal tag (`<version>`), see [How to release](#how-to-release).
 
-The 16 KiB VM test pins its own tooling (Debian kernel and busybox packages, a snapshot date) in `versions.env` (`VM16K_*`); that is
-the only thing left in that file.
 
 ## Checks of the image
 
@@ -296,7 +294,6 @@ There is no separate gate stage (the image has no installer to check); the check
   and a local HTTP server, the tag rules, the base-refresh decision runs against a stub registry, and the first log line.
   `make lint` runs shellcheck, hadolint, yamllint and actionlint (those installed). The Go tests of the bridge run in the build stage `rfbridge`, or by hand: `cd rfbridge && go vet ./... && go test ./...`.
 * `make smoke` runs the image with Podman (and Docker with `SMOKE_ENGINES="podman docker"`): `tests/smoke.sh`, `smoke-radio.sh`, `smoke-container.sh`, `smoke-hmm.sh`.
-* `make test-vm16k ARCH=arm64` runs the arm64 programs on a Debian kernel with 16 KiB pages in QEMU.
 
 ## Building with Podman
 
@@ -314,6 +311,6 @@ To build with Docker and run with Podman: `make import` (`docker save | podman l
   `docker run --privileged --rm tonistiigi/binfmt --install arm64` (or `all`), then restart the builder
   (`docker buildx stop mybuilder`) so that it lists the platform. A build for the host's own architecture needs no QEMU, and the
   compile stages need none on any host.
-* For `make smoke`: Podman. For `make test-vm16k`: Podman or Docker (the VM tools run in a container; `tests/vm16k/`).
+* For `make smoke`: Podman.
 * Network access to `git.openccu-lite.de`, GitHub (`github.com`, `api.github.com`, `raw.githubusercontent.com`), `api.azul.com`,
   `cdn.azul.com`, `hub.docker.com`, Docker Hub and `deb.debian.org`. A build can run without the derivation when you give `INPUTS_FILE`.

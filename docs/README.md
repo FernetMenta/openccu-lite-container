@@ -22,7 +22,7 @@ Docker. The [repository README](../README.md) shows what it is and how to start 
 | --- | --- |
 | `README.md`, `LICENSE`, `NOTICE`, `CHANGELOG.md` | Overview and quick start; the Apache-2.0 licence of the repository; the licences and notices of what the image contains; the changes of each release |
 | `Dockerfile` | The one multi-stage build of the image, see [building.md](building.md) |
-| `versions.env` | Pins of the test tooling only (the 16 KiB page size VM test); the image inputs are derived from the openccu-lite version |
+| `versions.env` | Empty (no pins); the image inputs are derived from the openccu-lite version |
 | `Makefile` | Short names for build, test and smoke commands (`make help`) |
 | `.dockerignore`, `.gitignore`, `.hadolint.yaml`, `.yamllint` | Build context, git and linter settings |
 | `docs/` | Documentation for users: this guide |
@@ -33,7 +33,7 @@ Docker. The [repository README](../README.md) shows what it is and how to start 
 | `build/lib/` | Helper code of the build: derivation helpers, agreement checks of the derived versions, assembling the root file system, eQ-3 file lists. Used by the `Dockerfile` and the scripts |
 | `patches/` | Patches to upstream sources, one directory per source (`eq3`, `eq3-config`, `lighttpd`, `occulited`) |
 | `rfbridge/` | The radio bridge `rfbridge` and the measuring tool `rfmeasure` (Go, GPL-2.0-or-later, own `LICENSE` and `README.md`) |
-| `tests/` | Unit tests (`test_*.sh`), static image checks, the smoke tests that start the image, the radio emulator `fake-radio.py`, the 16 KiB page kernel test in `tests/vm16k/` |
+| `tests/` | Unit tests (`test_*.sh`), static image checks, the smoke tests that start the image, the radio emulator `fake-radio.py` |
 | `.github/` | GitHub Actions workflows: CI, build and publish, release promotion, weekly base refresh |
 | `.kiro/` | Project notes of the maintainers (requirements, design, task list, evidence, working notes, drafts). Not user documentation and not on `main`: it is the branch [`specs`](https://github.com/FernetMenta/openccu-lite-container/tree/specs), checked out as a git worktree at `.kiro/` (`git worktree add .kiro specs`) |
 | `.cache/` | Local only, not in git: downloaded sources, exported file systems, test logs. `make clean` removes the exported trees |

@@ -24,7 +24,6 @@ BASE_IMAGE=docker.io/library/debian@sha256:0000
 PIN_A=1.2.3
 PIN_B="two words"
 WITH_DEFAULT=ignored
-VM16K_KERNEL16K_DEB=pool/k.deb
 VE
 out=$("$script" "$tmp/Dockerfile" "$tmp/versions.env" 2>"$tmp/err"); rc=$?
 if [[ $rc -eq 0 ]]; then ok "exit 0 with every key defined"; else bad "exit $rc: $(cat "$tmp/err")"; fi
@@ -32,7 +31,6 @@ want='--build-arg BASE_IMAGE=docker.io/library/debian@sha256:0000
 --build-arg PIN_A=1.2.3
 --build-arg PIN_B=two words'
 if [[ $out == "$want" ]]; then ok "one flag per ARG without default, sorted, once each, value with spaces kept"; else bad "output: $out"; fi
-if grep -q VM16K <<<"$out"; then bad "VM16K_* is passed"; else ok "VM16K_* (not declared in the Dockerfile) is not passed"; fi
 if grep -q -- 'WITH_DEFAULT\|TARGETARCH' <<<"$out"; then bad "ARG with default or a BuildKit platform ARG is passed"; else ok "ARG with a default and TARGETARCH are not passed"; fi
 grep -v '^PIN_B=' "$tmp/versions.env" >"$tmp/missing.env"
 out=$("$script" "$tmp/Dockerfile" "$tmp/missing.env" 2>"$tmp/err"); rc=$?

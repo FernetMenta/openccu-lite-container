@@ -16,7 +16,7 @@
 # Stages: debian-build (base of the tool stages), base/base-tar (the trixie-slim root of the target), lite-src,
 # lite-glue, eq3-split, eq3, lighttpd, www-gen, www (check against tests/www-manifest.txt), java, hmm, s6, rfbridge, occulited, drm,
 # runtime-base (slim plus the userland), assemble, runtime (the image), rootfs-tar (the file system of runtime as a tar, for the
-# static tests, the 16 KiB VM test and comparison).
+# static tests and comparison).
 #
 # Global ARGs: only those used in a FROM line. Every stage declares the ARGs it uses, so a change of one input rebuilds only the
 # stages that read it.
@@ -984,8 +984,8 @@ VOLUME ["/data", "/log"]
 USER 1000:1000
 ENTRYPOINT ["/usr/libexec/openccu-container/entrypoint.sh"]
 # =============================================================================
-# rootfs-tar: the file system of runtime as /image-rootfs.tar (members ./...) and the base root as /debian-base.tar, for the tests, the
-# 16 KiB page size VM test and the comparison with earlier builds. Not shipped: build with --target rootfs-tar --output type=local,dest=DIR.
+# rootfs-tar: the file system of runtime as /image-rootfs.tar (members ./...) and the base root as /debian-base.tar, for the tests and the
+# comparison with earlier builds. Not shipped: build with --target rootfs-tar --output type=local,dest=DIR.
 # =============================================================================
 FROM debian-build AS rootfs-tar-build
 
