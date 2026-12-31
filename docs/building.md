@@ -137,7 +137,7 @@ openccu-lite has the tag `v<version>`, and creates the next release revision of 
 touched. The new release tag triggers `build-publish.yml`.
 
 Before the signal, write the changes into [CHANGELOG.md](../CHANGELOG.md) under a header for the signal tag, for example
-`## [3.0.3.0] 31.12.2026` (rename the `## [WORK IN PROGRESS]` section). The GitHub Release takes its notes from the section for
+`## [3.1.0.0] <date>` (rename the `## [WORK IN PROGRESS]` section). The GitHub Release takes its notes from the section for
 the exact signal tag, else from the section for `<version>` (`## [3.0.3]`), else GitHub's generated notes.
 
 ### What CI publishes

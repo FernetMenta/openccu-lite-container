@@ -42,7 +42,7 @@ package, runs its `rc.d` script as an add-on user, mints the add-on's API token 
   (`/addons/hmm/api`, the gate's cookie): `interfaces.list` shows VirtualDevices connected through lite-rpc,
   `devices.list` answers a list (empty: no radio module, no virtual devices without ReGa).
 * Image size: amd64 624.1 MB (podman `Size`), the rootfs tar before Task 5b was 455.9 MB: **+168.1 MB**.
-  arm64: see tasks.md (Task 5b). Most of it is the package's Node.js binary (147 MB unpacked); the package
+  arm64: see [tasks-done.md](https://github.com/FernetMenta/openccu-lite-container/blob/specs/specs/openccu-lite-container/tasks-done.md) (Task 5b). Most of it is the package's Node.js binary (147 MB unpacked); the package
   is shipped unchanged, so it is not stripped.
 
 ## Not verified
