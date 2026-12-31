@@ -64,6 +64,7 @@ The derivation stops with `derive-inputs: ERROR ...` (in GitHub Actions also as 
 
 Our patches (`patches/occulited`, `patches/eq3`, `patches/eq3-config`, `patches/lighttpd`) must apply to the derived sources. When one
 does not, the build stops in that stage with a message that names the patch, the component and its version.
+The occulited patches are version aware: `patches/occulited/` holds the patches for every version, `patches/occulited/<major>.<minor>.x/` the ones for one openccu-lite series, and the build applies both in the order of their number (`build/lib/select-patches.sh`, rules in `patches/occulited/README.md`). A missing number fails the build. The other patch directories are not split by series.
 Nothing is cached between builds. Re-running the derivation with the same version gives the same result until an upstream moves
 (the Manager and s6-overlay "latest", the Go minor line).
 
@@ -262,7 +263,7 @@ Stage names are lower case. "Build platform" stages cross compile or only handle
 | `hmm-<arch>`, `hmm-pkg`, `hmm` | `scratch`, `debian-build` | Homematic Manager add-on package by `ADD --checksum`, layout check |
 | `s6-<arch>`, `s6` | `scratch`, `debian-build` | s6-overlay (noarch and architecture tar) by `ADD --checksum` |
 | `rfbridge` | Go image (`OCCULITED_GO_IMAGE`, derived), build platform | `rfbridge` and `rfmeasure` from `rfbridge/` (GPL-2.0-or-later): gofmt, vet, `go test`, static cross build without cgo |
-| `occulited` | Go image (`OCCULITED_GO_IMAGE`, derived), build platform | `occulited` from `OCCULITED_COMMIT` with `patches/occulited`: gofmt, vet, test, cross build |
+| `occulited` | Go image (`OCCULITED_GO_IMAGE`, derived), build platform | `occulited` from `OCCULITED_COMMIT` with `patches/occulited` (parent folder and series folder): gofmt, vet, test, cross build |
 | `drm` | `debian-build` | `detect_radio_module` from `PIVCCU_COMMIT`, cross built |
 | `runtime-base` | `base` (target architecture) | Debian userland by `apt-get install` from the current archive, lighttpd `+occ1` packages, service users, links, CA directory; the only stage that runs target code |
 | `assemble` | `debian-build` | `build/lib/assemble-rootfs.sh`: merges s6-overlay, the built programs, `/www`, jars, glue and `image/` into a delta over `runtime-base`; then writes the image tag and `inputs.txt` |

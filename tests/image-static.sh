@@ -67,7 +67,8 @@ tar_has_text "occulited licence is the GPL" ./usr/share/licenses/occulited/LICEN
 tar_has_text "occulited source offer names the pinned commit" ./usr/share/licenses/occulited/SOURCE.txt "$OCCULITED_COMMIT"
 tar_has_text "occulited source offer is a written offer" ./usr/share/licenses/occulited/SOURCE.txt "For three years"
 tar_has_text "occulited patches are GPL-3.0-only" ./usr/share/licenses/occulited/SOURCE.txt "licensed GPL-3.0-only"
-for p in "$here"/../patches/occulited/*; do
+# the patches of the parent folder and of the series of this openccu-lite version, plus the two files that ship with them
+for p in $("$here/../build/lib/select-patches.sh" "$here/../patches/occulited" "$OPENCCU_LITE_VERSION") "$here/../patches/occulited/README.md" "$here/../patches/occulited/test-packages"; do
     has_file "occulited patch file $(basename "$p") shipped" "./usr/share/doc/occulited/patches/$(basename "$p")"
 done
 # Homematic Manager: the official package's node runtime and app for the arch, licences, source offer

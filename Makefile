@@ -57,6 +57,7 @@ test:
 	tests/test_check_base_refresh.sh
 	tests/test_build_local.sh
 	tests/test_banner.sh
+	tests/test_select_patches.sh
 test-vm16k: export
 	ENGINE=$(ENGINE) tests/vm16k/run.sh $(ARCH)
 test-vm16k-full: export

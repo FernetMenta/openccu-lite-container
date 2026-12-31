@@ -633,7 +633,9 @@ ARG OCCULITED_VERSION
 ENV GOTOOLCHAIN=local GOFLAGS=-trimpath CGO_ENABLED=0 GOPROXY=https://proxy.golang.org GOCACHE=/tmp/gocache
 ADD --keep-git-dir=true ${OCCULITED_REPO}#${OCCULITED_COMMIT} /src/occulited-git
 COPY patches/occulited/ /src/patches/
-# Check the commit, archive it as before, apply the patches in file name order (patch fails on a reject), check, test, build and lay out /out.
+COPY build/lib/select-patches.sh /src/select-patches.sh
+# Check the commit, archive it as before, apply the patches in order of their number (the parent folder plus the folder of the
+# openccu-lite series, build/lib/select-patches.sh; a reject fails the build), check, test, build and lay out /out.
 RUN <<'EOF'
 set -eux
 [ "$(git -C /src/occulited-git rev-parse HEAD)" = "$OCCULITED_COMMIT" ] || { echo "the fetched source is not the pinned commit $OCCULITED_COMMIT, refusing to build from it" >&2; exit 1; }
@@ -641,8 +643,8 @@ SOURCE_DATE_EPOCH=$(git -C /src/occulited-git log -1 --format=%ct); export SOURC
 git -C /src/occulited-git archive --format=tar --prefix="occulited-$OCCULITED_VERSION/" HEAD -o /src/occulited-src.tar
 case "$TARGETARCH" in amd64|arm64) ;; *) echo "unsupported TARGETARCH '$TARGETARCH'" >&2; exit 1 ;; esac
 cd /src; tar -xf occulited-src.tar; cd "occulited-${OCCULITED_VERSION}"
-for p in /src/patches/*.patch; do
-    [ -e "$p" ] || continue
+selected=$(bash /src/select-patches.sh /src/patches "$OCCULITED_VERSION")
+for p in $selected; do
     git apply -p1 --whitespace=nowarn "$p" || { echo "ERROR: patch ${p##*/} (patches/occulited) does not apply to occulited $OCCULITED_COMMIT (openccu-lite $OCCULITED_VERSION). The patch needs to be reviewed against that source; the build stops." >&2; exit 1; }
 done
 pkgs=$(sed -e 's/#.*//' /src/patches/test-packages | xargs)
@@ -665,7 +667,7 @@ printf '%s\n' \
     "Upstream:  ${OCCULITED_REPO}" \
     "Commit:    ${OCCULITED_COMMIT}" \
     "Version:   ${OCCULITED_VERSION}" \
-    'Patches:   /usr/share/doc/occulited/patches (applied in file name order with git apply -p1, equal to patch -p1)' \
+    'Patches:   /usr/share/doc/occulited/patches (the ones applied to this version, in file name order with git apply -p1, equal to patch -p1)' \
     'Rebuild:   build/scripts/build-local.sh in the openccu-lite-container sources (Dockerfile stage occulited)' \
     'Source:    the commit above plus the patches are the complete corresponding source.' \
     '           The patches are in this image; the upstream source is at the URL above.' \
@@ -677,7 +679,7 @@ printf '%s\n' \
     'Patches:   the patches are licensed GPL-3.0-only, like occulited.' \
     > "$d/SOURCE.txt"
 d=/out/usr/share/doc/occulited/patches; mkdir -p "$d"
-for p in /src/patches/*; do install -m 0644 "$p" "$d/"; done
+for p in $selected /src/patches/README.md /src/patches/test-packages; do install -m 0644 "$p" "$d/"; done
 find /out -exec touch -h -d "@${SOURCE_DATE_EPOCH}" {} +
 EOF
 
