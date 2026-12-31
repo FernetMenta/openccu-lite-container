@@ -199,7 +199,7 @@ would tag. A manual `release-promote.yml` run needs the `version` input (for exa
 | `release-promote.yml` | tags `<version>` and `<version>.<n>`, manual | signal to `<version>-r<n>` (above) |
 | `base-refresh.yml` | weekly, manual | base refresh (above) |
 
-A newer push to a branch or pull request cancels the running run of the same ref; a tag run is never cancelled. Pull requests run with read-only permissions and never push.
+A newer push to a branch or pull request cancels the running run of the same ref; a tag run is never cancelled. A tag run cancels the queued or running `main` run of the same commit, because it builds and tests the same things and more. Pull requests run with read-only permissions and never push.
 
 amd64 builds run on `ubuntu-24.04`, arm64 builds on the native runner `ubuntu-24.04-arm` (free for public repositories). The runner image
 brings Docker, Buildx and Podman. For a private repository, which has no free arm64 runner, change the runner of the arm64 matrix entry to `ubuntu-24.04`

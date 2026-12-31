@@ -70,6 +70,9 @@ jobs:
   plan:
     name: Plan, derive the inputs, unit tests
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write   # cancel the branch run of the tagged commit (step below)
     outputs:
       lite_version: ${{ steps.parse.outputs.lite_version }}
       release_tag: ${{ steps.parse.outputs.release_tag }}
@@ -103,6 +106,21 @@ jobs:
             } | tee -a "$GITHUB_OUTPUT"
             echo "Event ${GITHUB_EVENT_NAME}: building openccu-lite ${version}, nothing is published."
           fi
+      - name: Cancel the branch run of this commit (a tag run does the same work and more)
+        if: steps.parse.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for status in queued in_progress; do
+            gh run list --workflow build-publish.yml --status "$status" --commit "$GITHUB_SHA" \
+              --json databaseId,headBranch \
+              --jq '.[] | select(.headBranch == "main") | .databaseId' | while read -r id; do
+              echo "Cancelling run ${id} (branch main, same commit ${GITHUB_SHA:0:12})"
+              gh run cancel "$id" || true
+            done
+          done
       - name: Derive the inputs from the openccu-lite tag
         env:
           GITHUB_TOKEN: ${{ github.token }}
