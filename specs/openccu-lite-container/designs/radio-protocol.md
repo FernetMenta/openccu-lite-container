@@ -192,7 +192,7 @@ Needed change (Task 12 step 2, when `tests/` is open, before the port is tested 
 ## 8. bmcond stays selectable next to the new bridge until Task 7 has compared both
 Closed 2026-12-30: the comparison is done (evidence/task7-2026-12-30.md) and bmcond, `OPENCCU_RADIO_BRIDGE` and the start check against bmcond are removed from the image
 (ADR 0003, amendment of 2026-12-30). The text below is the history of the decision.
-User decision of 2026-12-28 (tasks.md, Task 12). Nothing in the image changes in step 1; this section is what
+User decision of 2026-12-28 (tasks-done.md, Task 12). Nothing in the image changes in step 1; this section is what
 step 2 must provide and what Task 7 must measure.
 ### 8.1 What step 2 provides
 1. Both binaries are in the image. The new one has its own name; bmcond keeps its path and its

@@ -1,6 +1,6 @@
 # Design: Debian userland, eQ-3 daemons built from source
 Status: accepted (2026-12-28, open decisions settled, section 15). Date: 2026-12-28. Decision record: [ADR 0006](../../../../docs/adr/0006-debian-userland.md).
-Task: Task 17 in `.kiro/specs/openccu-lite-container/tasks.md`. Implementation is in progress (plan items 1 and 2 done: pins, baselines, `fetch-lite.sh`).
+Task: Task 17 in `.kiro/specs/openccu-lite-container/tasks-done.md`. Implementation is in progress (plan items 1 and 2 done: pins, baselines, `fetch-lite.sh`).
 **Amended 2026-12-29 ([ADR 0007](../../../../docs/adr/0007-buildkit-multistage.md), section 21):** the build is one BuildKit `Dockerfile`; the image is
 `FROM` the pinned `debian:trixie-slim` of the target with the userland installed by `apt-get`. Sections 1, 2 ("Base and how packages get
 in", "Slim's path filter", "Maintainer scripts do not run", "CA bundle"), 4 and 5 describe the earlier data-unpacking build; section 21 says what replaces them.
@@ -407,7 +407,7 @@ USB events gets a short wake-up latency under the CFS/EEVDF scheduler even on a 
 * Merged `/usr`: Debian has `/bin -> usr/bin`. The tar merge must not replace those links by directories; `assemble-image.sh` emits members in order and `test_assemble.sh` has a case for a `bin` symlink in the base and `bin/...` members in an overlay (overlay members are written as `usr/bin/...` where the base has the link).
 
 ## 14. Requirement and spec changes
-* Requirement 8.1 reworded as in the ADR. `design.md` (Components table, Key decisions table) and `tasks.md` (Task 7 note, new Task 17) are updated; ADR 0001 and 0002 carry a "superseded" notice.
+* Requirement 8.1 reworded as in the ADR. `design.md` (Components table, Key decisions table) and `tasks.md` and `tasks-done.md` (Task 7 note, new Task 17) are updated; ADR 0001 and 0002 carry a "superseded" notice.
 * `docs/container-mode-scope.md` rows on "firmware" and "Tcl" stay valid; the Tcl row gets a pointer to this design.
 * NOTICE and `scripts/` documentation are changed in Task 17, not now.
 
