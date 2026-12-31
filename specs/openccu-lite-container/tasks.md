@@ -68,14 +68,9 @@ Requirement references are to `requirements.md`.
   - Remaining: look into `hmip-copro-update.jar` over the bridge's PTY, as a mode of `rfbridge` or a service started on request; then decide whether it becomes a feature, with a recovery path for a failed flash.
 
 - [ ] 21. jemalloc and malloc arena cap — _user, 2026-12-29_
-  - State: not started.
-  - Remaining:
-    - `libjemalloc2`, `LD_PRELOAD` into the Homematic Manager by default, opt-out `OPENCCU_USE_JEMALLOC=false`; not into HMIPServer until a measurement shows a benefit.
-    - `MALLOC_ARENA_MAX=2` by default (`OPENCCU_MALLOC_ARENA_MAX`, empty leaves glibc's default), HMIPServer included.
-    - Check Debian's arm64 jemalloc with 16 KiB pages on the Pi 5 (the VM test was removed 2026-12-31). Document both variables in `docs/`.
-    - Later on the Pi: compare HMIPServer's RSS over a few days with and without jemalloc.
-  - Decision that applies: same scheme as ioBroker.container-image (user, 2026-12-29).
-
+  - State: implemented (commit 0c2600b, 2026-12-31): jemalloc preloaded into the Manager (`OPENCCU_USE_JEMALLOC`), `MALLOC_ARENA_MAX=2` for every glibc
+    process (`OPENCCU_MALLOC_ARENA_MAX`), checked and logged at start, documented. Tested on amd64; Debian's arm64 jemalloc is built for 64 KiB pages.
+  - Remaining: the check on the Pi 5 ([notes/task21-pi-check.md](notes/task21-pi-check.md)); later, HMIPServer's RSS over a few days with and without jemalloc.
 - [ ] 8. HB-RF-ETH — _Req 3_
   - State: emulator test exists.
   - Remaining: community testers for real modules (checklist).

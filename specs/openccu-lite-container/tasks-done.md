@@ -463,6 +463,16 @@ Status as of 2026-12-29 (Task 7 postponed, Task 17 done, Task 19 done: the image
   - Later, on the Pi after the migration: compare HMIPServer's RSS over a few days with and without
     jemalloc to decide whether it gets jemalloc too.
 
+  - Original open text, before the implementation of 2026-12-31:
+    - [ ] 21. jemalloc and malloc arena cap — _user, 2026-12-29_
+      - State: not started.
+      - Remaining:
+        - `libjemalloc2`, `LD_PRELOAD` into the Homematic Manager by default, opt-out `OPENCCU_USE_JEMALLOC=false`; not into HMIPServer until a measurement shows a benefit.
+        - `MALLOC_ARENA_MAX=2` by default (`OPENCCU_MALLOC_ARENA_MAX`, empty leaves glibc's default), HMIPServer included.
+        - Check Debian's arm64 jemalloc with 16 KiB pages on the Pi 5 (the VM test was removed 2026-12-31). Document both variables in `docs/`.
+        - Later on the Pi: compare HMIPServer's RSS over a few days with and without jemalloc.
+      - Decision that applies: same scheme as ioBroker.container-image (user, 2026-12-29).
+
 ## Task 22
 
 - [x] 22. Drop the read-only root filesystem — _user, 2026-12-29_
