@@ -31,6 +31,8 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=../lib/derive.sh
 source "$here/../lib/derive.sh"
+# shellcheck source=../lib/lib-pins.sh
+source "$here/../lib/lib-pins.sh"
 
 [[ $# -ge 1 && $# -le 2 ]] || { sed -n '2,5p' "$0" >&2; exit 2; }
 V=$1
@@ -99,7 +101,7 @@ clone_tag "$LITE_REPO" "v$V" "$work/lite"
 lv=$(lite_version_field "$work/lite/LITE-VERSION" VERSION)
 BASE=$(lite_version_field "$work/lite/LITE-VERSION" BASE)
 [[ -n $BASE ]] || die "$E_MISSING" "LITE-VERSION of openccu-lite v$V has no BASE="
-[[ $lv == "$V" ]] || die "$E_INCONSISTENT" "LITE-VERSION of tag v$V says VERSION=$lv"
+[[ $lv == "$(lite_track "$V")" ]] || die "$E_INCONSISTENT" "LITE-VERSION of tag v$V says VERSION=$lv"
 note "openccu-lite" "$V" "$LITE_COMMIT"
 pkg=$work/lite/buildroot-external/package
 
