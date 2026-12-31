@@ -74,7 +74,7 @@ lint:
 	@if command -v yamllint >/dev/null; then yamllint -s .github; else echo "yamllint not installed, skipped"; fi
 	@if command -v actionlint >/dev/null; then actionlint; else echo "actionlint not installed, skipped"; fi
 # The same checks as `lint`, in containers (no host install). shellcheck 0.9.0 is the version of Ubuntu 24.04 (CI), hadolint and
-# actionlint are the pins of .github/workflows/ci.yml, yamllint is Debian trixie's.
+# actionlint are the pins of .github/workflows/build-publish.yml, yamllint is Debian trixie's.
 LINT_RUN = podman run --rm -v $(CURDIR):/mnt:ro,z -w /mnt
 lint-container:
 	$(LINT_RUN) docker.io/koalaman/shellcheck:v0.9.0 -x -P SCRIPTDIR build/scripts/*.sh build/lib/*.sh tests/*.sh tests/vm16k/*.sh

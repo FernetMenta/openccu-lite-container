@@ -1,35 +1,37 @@
 # Build, test and publish the multi-architecture openccu-lite container image to ghcr.io.
 #
-# Trigger model (docs/building.md, "Versioning and release tags"):
-#   - A pushed git tag <version>-r<n> (for example 3.0.2-r3, no leading v) builds and publishes the release image: the
-# immutable tag,
-#     the alias <version> and, for the highest version, latest. Such tags are created by release-promote.yml and base-
-# refresh.yml.
-#   - A pushed git tag <version>-dev-r<n> (for example 3.0.2-dev-r2) builds and publishes a dev image with the
-# immutable tag only.
-#   - workflow_dispatch builds and tests everything and publishes nothing (a dry run, for example to try the 16 KiB VM
-# test).
+# One workflow for CI and release. Every run lints, runs the unit tests, builds both architectures, runs the image
+# checks, the smoke tests and the 16 KiB VM test. Only a pushed tag publishes (docs/building.md, "Versioning and
+# release tags"):
+#   - A tag <version>-r<n> (for example 3.0.2-r3, no leading v) publishes the release image: the immutable tag, the
+#     alias <version> and, for the highest version, latest. release-promote.yml and base-refresh.yml create such tags.
+#   - A tag <version>-dev-r<n> (for example 3.0.2-dev-r2) publishes a dev image with the immutable tag only.
+#   - A push to main, a pull request and a manual run (workflow_dispatch) build the newest stable openccu-lite version,
+#     or the version given to the manual run, as <version>-dev-r0 and publish nothing.
 # Plain <version> and <version>.<n> tags are release signals and do not trigger this workflow (release-promote.yml
 # handles them).
 #
 # <version> is the openccu-lite version, the only version input. The plan job derives every other input once
 # (build/scripts/derive-inputs.sh) and shares the result with all jobs, so both architectures build the same inputs.
-# The Debian side is
-# not pinned: the base is the moving tag debian:trixie-slim and apt reads the archive as it is, so every run builds
-# the current OS
-# patch level. Layers are therefore not cached between runs; the builder of a job keeps its cache for that job only.
+# The Debian side is not pinned: the base is the moving tag debian:trixie-slim and apt reads the archive as it is, so
+# every run builds the current OS patch level. Layers are therefore not cached between runs; the builder of a job keeps
+# its cache for that job only.
 #
 # Native runners: amd64 on ubuntu-24.04, arm64 on ubuntu-24.04-arm (free for public repositories). For a private
-# repository use
-# ubuntu-24.04 with docker/setup-qemu-action for arm64 instead (docs/building.md).
+# repository use ubuntu-24.04 with docker/setup-qemu-action for arm64 instead (docs/building.md).
+#
+# Concurrency: one run per ref. A newer push to a branch or pull request replaces the running run; a tag run is never
+# cancelled.
 name: build-publish
 on:
   push:
+    branches: [main]
     tags:
       - '[0-9]+.[0-9]+.[0-9]+-r[0-9]+'
       - '[0-9]+.[0-9]+.[0-9]+-dev-r[0-9]+'
       - '[0-9]+.[0-9]+.[0-9]+-*-dev-r[0-9]+'
       - '[0-9]+.[0-9]+.[0-9]+-*-r[0-9]+'
+  pull_request:
   workflow_dispatch:
     inputs:
       openccu_lite_version:
@@ -40,8 +42,31 @@ permissions:
   contents: read
 concurrency:
   group: build-publish-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install linters
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck yamllint
+          sudo curl -fsSL -o /usr/local/bin/hadolint \
+            https://github.com/hadolint/hadolint/releases/download/v2.18.0/hadolint-linux-x86_64
+          sudo chmod +x /usr/local/bin/hadolint
+          bash <(curl -fsSL \
+            https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+          sudo install -m 0755 actionlint /usr/local/bin/actionlint
+      - run: shellcheck -x -P SCRIPTDIR build/scripts/*.sh build/lib/*.sh tests/*.sh tests/vm16k/*.sh
+      - run: >-
+          shellcheck -x -P SCRIPTDIR -e SC1091 -s sh image/usr/libexec/openccu-container/*.sh
+          image/etc/s6-overlay/s6-rc.d/*/run image/etc/s6-overlay/s6-rc.d/*/data/check
+          image/etc/s6-overlay/s6-rc.d/hmipserver/finish
+      - run: hadolint Dockerfile tests/vm16k/Containerfile
+      - run: yamllint -s .github
+      - run: actionlint
+
   plan:
     name: Plan, derive the inputs, unit tests
     runs-on: ubuntu-24.04
@@ -59,11 +84,12 @@ jobs:
       - name: Parse the tag
         id: parse
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.openccu_lite_version }}
         run: |
           set -euo pipefail
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_EVENT_NAME" == push ]]; then
             build/scripts/parse-release-tag.sh "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
@@ -75,7 +101,7 @@ jobs:
               echo "is_dev=true"
               echo "publish=false"
             } | tee -a "$GITHUB_OUTPUT"
-            echo "Manual run: building openccu-lite ${version}, nothing is published."
+            echo "Event ${GITHUB_EVENT_NAME}: building openccu-lite ${version}, nothing is published."
           fi
       - name: Derive the inputs from the openccu-lite tag
         env:
@@ -185,7 +211,8 @@ jobs:
     name: 16 KiB page size VM test (arm64 image under QEMU)
     needs: [plan, build]
     runs-on: ubuntu-24.04
-    # QEMU runs without KVM here (TCG) and the run time is not measured yet; the limit is a guess.
+    # Runs for every ref and gates publish. QEMU runs without KVM here (TCG) and the run time is not measured yet; the
+    # limit is a guess.
     timeout-minutes: 45
     env:
       INPUTS_FILE: ${{ github.workspace }}/inputs/inputs.env
@@ -200,7 +227,7 @@ jobs:
   publish:
     name: Publish the multi-architecture manifest
     needs: [plan, build, vm16k]
-    if: needs.plan.outputs.publish == 'true'
+    if: startsWith(github.ref, 'refs/tags/') && needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read

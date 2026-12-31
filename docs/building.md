@@ -195,10 +195,11 @@ would tag. A manual `release-promote.yml` run needs the `version` input (for exa
 
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
-| `ci.yml` | push to `main`, pull requests, manual | lint (shellcheck, hadolint, yamllint, actionlint), `make test`, then per architecture: derive the inputs once for the newest stable openccu-lite version, `build-local.sh single`, `make test-image`, `make smoke` with Podman and Docker. Pushes nothing. |
-| `build-publish.yml` | tags `<version>-r<n>` and `<version>-dev-r<n>`, manual (dry run) | plan (parse the tag, derive the inputs once, `make test`), then per architecture on a native runner: build, `make test-image`, smoke tests; the 16 KiB VM test of the arm64 image under QEMU; then push by digest and create the multi-architecture manifest with its tags. A manual run publishes nothing. |
+| `build-publish.yml` | push to `main`, pull requests, tags `<version>-r<n>` and `<version>-dev-r<n>`, manual | lint (shellcheck, hadolint, yamllint, actionlint); plan (parse the tag, or take the newest stable openccu-lite version, derive the inputs once, `make test`); per architecture on a native runner: build, `make test-image`, smoke tests; the 16 KiB VM test of the arm64 image under QEMU. All of this runs for every trigger. Only a tag then pushes by digest and creates the multi-architecture manifest with its tags. Other runs build `<version>-dev-r0` and publish nothing. Lint does not gate the publish. |
 | `release-promote.yml` | tags `<version>` and `<version>.<n>`, manual | signal to `<version>-r<n>` (above) |
 | `base-refresh.yml` | weekly, manual | base refresh (above) |
+
+A newer push to a branch or pull request cancels the running run of the same ref; a tag run is never cancelled. Pull requests run with read-only permissions and never push.
 
 amd64 builds run on `ubuntu-24.04`, arm64 builds on the native runner `ubuntu-24.04-arm` (free for public repositories). The runner image
 brings Docker, Buildx and Podman. For a private repository, which has no free arm64 runner, change the runner of the arm64 matrix entry to `ubuntu-24.04`
