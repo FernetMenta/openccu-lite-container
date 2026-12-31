@@ -260,6 +260,16 @@ run_auth_switch() { # OPENCCU_AUTH decides at every start, in both directions (t
         "$E" run -d --name "$c" --user 1000:1000 "${hardening[@]}" "${nnp[@]}" -v "$vol:/data" -p 127.0.0.1::8080 "$@" "$IMAGE" >/dev/null
         p=$(host_port "$c" 8080)
         wait_for 90 api_up "$p" || { bad "$d: no start"; "$E" logs "$c" 2>&1 | tail -5; return 1; }
+        # the web port answers before hmipserver has registered the VirtualDevices interface; with the login off the local token
+        # is available, so the lite-rpc calls below can wait for the interface
+        if [[ " $* " == *" OPENCCU_AUTH=off "* ]]; then
+            wait_for 90 sw_iface_up || { bad "$d: the VirtualDevices interface did not come up"; "$E" logs "$c" 2>&1 | tail -5; return 1; }
+        fi
+    }
+    sw_iface_up() { # the VirtualDevices interface is registered (anything but 404 unknown-interface)
+        local t; t=$(in_container "$c" 'sed -n 1p /usr/local/etc/occulite/local-token' 2>/dev/null) || return 1
+        [[ -n $t && $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -H "Authorization: Bearer $t" \
+            -d "$lite_body" "http://127.0.0.1:$p/api/rpc/v1/json/VirtualDevices") != 404 ]]
     }
     sw_mode() { in_container "$c" 'jq -r "if (.auth.mode // \"\") == \"\" then \"empty\" else .auth.mode end" /data/etc/occulite/occulited.json 2>/dev/null || echo none'; }
     sw_state() { curl -s -m 5 "http://127.0.0.1:$p/api/auth/v1/state"; }

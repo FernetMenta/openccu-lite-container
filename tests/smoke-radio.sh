@@ -423,8 +423,13 @@ run_restart() {
         new_trx() { n1=$("$E" logs "$c" 2>&1 | grep -c 'TRX adapter state' || true); [[ $n1 -gt $n0 ]]; }
         if wait_for 60 new_trx; then ok "R: $label: HMIPServer.jar read the module through the PTY again"; else bad "R: $label: no new TRX adapter state"; fi
         n0=$n1
-        fds=$(in_c "for f in /proc/$jp2/fd/*; do readlink \$f; done" || true)
-        if grep -qx "$o" <<<"$fds"; then ok "R: $label: HMIPServer.jar holds the PTY open"; else bad "R: $label: java does not hold $o"; fi
+        # the JVM opens the PTY a little after the TRX line, and HMIPServer may be restarted once more by s6 right after a restore:
+        # look at the current java process and the current link target until both agree (or 30 s pass)
+        # shellcheck disable=SC2329  # runs through wait_for
+        holds_pty() { local p l f; p=$(java_pid); l=$(in_c "readlink $link"); [[ -n $p && $l == /dev/pts/* ]] || return 1
+            f=$(in_c "for f in /proc/$p/fd/*; do readlink \$f; done"); grep -qx "$l" <<<"$f"; }
+        if wait_for 30 holds_pty; then ok "R: $label: HMIPServer.jar holds the PTY open"; else
+            bad "R: $label: java does not hold $o (pid $(java_pid), link $(in_c "readlink $link"), fds: $(in_c "for f in /proc/$(java_pid)/fd/*; do readlink \$f; done" | tr '\n' ' '))"; fi
         bp2=$(proc_of "$bin")
         if [[ -n $bp2 ]]; then ok "R: $label: the radio bridge runs (pid $bp2)"; else bad "R: $label: no radio bridge"; fi
         o=$(curl -s -m 10 -c "$jar" -X POST -H 'Content-Type: application/json' -H 'X-Occulite-Request: 1' \
