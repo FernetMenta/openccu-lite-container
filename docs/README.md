@@ -22,7 +22,6 @@ Docker. The [repository README](../README.md) shows what it is and how to start 
 | --- | --- |
 | `README.md`, `LICENSE`, `NOTICE`, `CHANGELOG.md` | Overview and quick start; the Apache-2.0 licence of the repository; the licences and notices of what the image contains; the changes of each release |
 | `Dockerfile` | The one multi-stage build of the image, see [building.md](building.md) |
-| `versions.env` | Empty (no pins); the image inputs are derived from the openccu-lite version |
 | `Makefile` | Short names for build, test and smoke commands (`make help`) |
 | `.dockerignore`, `.gitignore`, `.hadolint.yaml`, `.yamllint` | Build context, git and linter settings |
 | `docs/` | Documentation for users: this guide |

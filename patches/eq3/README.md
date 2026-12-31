@@ -1,6 +1,6 @@
 # Patches for the eQ-3 sources (OpenCCU-Base)
 The eQ-3 daemons (`rfd`, `hs485d`, `multimacd`, `crypttool`, `eq3configcmd`) and the libraries are built from the
-tag `EQ3_BASE_VERSION` of OpenCCU-Base (`EQ3_BASE_REPO`, commit `EQ3_BASE_COMMIT` in `versions.env`). The sources are
+tag `EQ3_BASE_VERSION` of OpenCCU-Base (`EQ3_BASE_REPO`, commit `EQ3_BASE_COMMIT`), both derived from the openccu-lite version at build time (`docs/building.md`, "How the inputs are derived"). The sources are
 under the HomeMatic Software License 2.0 (HMSL 2.0). Clause 3.2 allows modified versions if the modifications are
 published; this directory is the place for them. Rules:
 * One patch per change, `git format-patch` style, applied in file name order with `patch -p1` by the build; the build fails on a reject.
