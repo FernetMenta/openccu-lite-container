@@ -187,6 +187,18 @@ Requirement references are to `requirements.md`.
     confirm: [release-pipeline.md](evidence/release-pipeline.md). **Not verified (needs GitHub):** the three workflows end to end, `RELEASE_PAT`
     triggering the build, the push to ghcr.io and `imagetools create`, the native arm64 runner, Podman and Docker smoke on the runners, the run
     time of the 16 KiB VM test in CI. No arm64 build was run locally.
+  - CI results 2026-12-31 (`ci.yml` on GitHub): first run failed in shellcheck (Ubuntu 24.04's 0.9.0 reports info findings; `make lint` had skipped missing
+    tools silently). Fixed with `.shellcheckrc` (SC2317, SC2015, SC2016 off), four small code fixes and `make lint-container` (the same four linters in Podman
+    containers, versions as in CI). Then two start-up races in the smoke tests (`smoke.sh` waits for the VirtualDevices interface after an `OPENCCU_AUTH=off`
+    start; `smoke-radio.sh` polls for the PTY fd). Result: both architecture builds, `make test-image` and the Podman and Docker smoke tests (uid 1000 and 4711)
+    passed on the runners (about 26 min per architecture). Changed the same day: `ci.yml` merged into `build-publish.yml` (push to main, pull_request, tags;
+    only tags publish; a tag run cancels the main run of its commit); the 16 KiB VM test removed (Task 17.9).
+  - Pre-releases: openccu-lite keeps `VERSION=<track>` (3.1.0-rc) in LITE-VERSION for tag v3.1.0-rc.0; `lite_track()` in `build/lib/lib-pins.sh` handles it.
+    Patches are version-aware: `patches/occulited/` (all versions) plus `patches/occulited/<major.minor>.x/` (selected by `build/lib/select-patches.sh`, duplicate
+    number or gap fails the build). 0015 (shared radio module) is rebased for 3.1.x (upstream added a multimacd UDS radio mode in rc.0, off by default, no
+    conflict at run time; both modes use a `unix:` loop master prefix, reconcile when patch 0001 of `patches/eq3` goes upstream).
+  - First dev image published: `ghcr.io/fernetmenta/openccu-lite-container:3.1.0-rc.0-dev-r2` (amd64 and arm64, package public, tag on `f6bc12e`). `3.1.0-rc.0-dev-r1`
+    was not published (VM job failure).
 
 - [x] 17. Userland rebuild: Debian trixie-slim, eQ-3 daemons from source — _Req 1, 8.1, 8.2_
   - Design: [designs/design-debian-userland.md](designs/design-debian-userland.md), decision:
@@ -241,6 +253,10 @@ Requirement references are to `requirements.md`.
   - [x] 17.9 16 KiB VM test: `tests/vm16k/` (pinned Debian 16 KiB and 4 KiB arm64 kernels, QEMU in a container,
     ext4 image without root), `make test-vm16k` level 1 (programs run, a 0x1000 control binary segfaults); `make test-vm16k-full` level 2
     (services, the log line of the loaded serial library) best effort. Optional if the user agrees: `nice -n 10` for the Manager in `hmm.sh`.
+    **Removed 2026-12-31 (user decision):** `tests/vm16k/`, `make test-vm16k*`, the `VM16K_*` pins and the CI job are gone. First CI run: the job failed in the
+    harness (Docker leaves root-owned work files) before any result. Reasons: the static ELF alignment check (`make test-image`, `elf-align.py`) covers the cause of the
+    original crash on every build, the Pi 5 test is the real proof, and the VM test needed pinned Debian kernels and an apt snapshot. Residual risk: a program that
+    assumes 4 KiB pages at run time (an allocator built for 4 KiB, e.g. jemalloc, Task 21).
   - [x] 17.10 Remove `fetch-release.sh` and `OPENCCU_LITE_BASE_URL` (baselines of 17.1 are in `.kiro/specs/openccu-lite-container/evidence/`). NOTICE, licence files and source offers (HMSL texts, LGPL-2.1, Debian `PACKAGES.txt`, Zulu `legal/`),
     image label; size measured and recorded in the ADR; docs updated (`design.md` components, README).
   - [x] 17.11 Full check: `make test`, `make lint`, `make build` and `make test-image` for amd64 and arm64,
@@ -510,7 +526,7 @@ Requirement references are to `requirements.md`.
   - `MALLOC_ARENA_MAX=2` by default (variable `OPENCCU_MALLOC_ARENA_MAX`, empty leaves glibc's default)
     for the processes that use glibc malloc, HMIPServer included.
   - Check that Debian's arm64 jemalloc works with 16 KiB pages (no "Unsupported system page size"):
-    the 16 KiB VM test runs the Manager with jemalloc preloaded. Document both variables in docs/.
+    check it on the Pi 5 (16 KiB kernel) with the Manager running jemalloc preloaded (the VM test was removed 2026-12-31). Document both variables in docs/.
   - Later, on the Pi after the migration: compare HMIPServer's RSS over a few days with and without
     jemalloc to decide whether it gets jemalloc too.
 

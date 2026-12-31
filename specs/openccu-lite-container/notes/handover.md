@@ -1,4 +1,4 @@
-# Handover for the next session (state of 2026-12-30)
+# Handover for the next session (state of 2026-12-31)
 
 Read this first, then `tasks.md` (task list with all user decisions) and `requirements.md`.
 
@@ -6,7 +6,8 @@ Read this first, then `tasks.md` (task list with all user decisions) and `requir
 * `main` (code and user docs, pushed to github.com/FernetMenta/openccu-lite-container) and `specs` (these notes, worktree at
   `.kiro/`, pushed). Commit notes inside `.kiro/`, code in the main checkout. Commits only when the user asks; the user pushes.
 * Old history: `~/backups/openccu-container-before-specs-split-2026-12-30.bundle`.
-* The first push of `main` started `ci.yml` (openccu-lite 3.0.3, newest). Its result is not known yet.
+* One workflow `build-publish.yml` (lint, unit tests, build and test amd64 and arm64, publish on tags only); `ci.yml` is gone. `make lint-container` runs the CI linters in
+  Podman. `gh` is logged in with the `workflow` scope; pushing over HTTPS: `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push https://github.com/FernetMenta/openccu-lite-container.git <ref>` (the user's SSH key needs a passphrase).
 
 ## Done
 Tasks 1 to 6, 6a, 5b, 10, 12, 16 to 20, 22, 24, 25 stages 0 to 3 (shared BidCos-RF/HmIP mode works on the Pi with the user's
@@ -14,11 +15,12 @@ doorbell), the user docs and deployment examples (`docs/`), the release pipeline
 `<version>-r<n>`, dev `<version>-dev-r<n>`, CHANGELOG.md for release notes).
 
 ## Next (in this order, user's plan)
-1. Check the first `ci` run on GitHub (Actions tab); fix what fails. Then the GitHub settings: secret `RELEASE_PAT` (contents:
-   write), Actions permissions for packages, later the ghcr.io package public. Then a dev build: tag `3.0.3-dev-r1`.
+1. Done 2026-12-31: CI green, dev image `3.1.0-rc.0-dev-r2` published (public). Still open: secret `RELEASE_PAT` (contents: write) for the release signal tags, Actions
+   permissions for packages if a release run complains.
 2. ioBroker test: `notes/iobroker-test-plan.md` (fresh ioBroker 8.0.2 on nuc8, hm-rpc openccu-lite daemon type and classic
    RPC, HmIP-RF and BidCos-RF, login on; nuc8 and pi-home reach each other; window on pi-home with the user present). Use the
-   3.0.3 arm64 image (from CI if available, else built locally) and the test volume `occ-t7-data` on the Pi (backup imported;
+   3.1.0-rc.0 arm64 image `ghcr.io/fernetmenta/openccu-lite-container:3.1.0-rc.0-dev-r2` (rc.0 has the room / unassigned channels fix: re-test
+   `notes/rooms-investigation.md` too) and the test volume `occ-t7-data` on the Pi (backup imported;
    `~/task7/real.sbk` is the user's backup copy there).
 3. Before the first release: rename `## [WORK IN PROGRESS]` in CHANGELOG.md to `## [3.0.3.0] <date>`, push the signal tag.
 
