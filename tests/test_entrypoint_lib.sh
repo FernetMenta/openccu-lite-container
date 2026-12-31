@@ -43,6 +43,11 @@ done
 for v in "" 172.30.0.0 172.30.0.0/ 172.30.0.0/33 172.30.0/24 256.0.0.0/8 1.2.3.4.5/8 a.b.c.d/8 "10.0.0.0/8," ",10.0.0.0/8" "10.0.0.0/8,,10.0.0.0/8" "10.0.0.0/8 192.168.0.0/16" fd00::/129 fd00::/x "10.0.0.0/8;rm" 1.2.3.4/-1 ::ffff:1.2.3.4/96 0001.2.3.4/8; do
     valid_cidr_list "$v"; check_rc "invalid_cidr_list '$v'" 1 $?
 done
+for v in true false; do valid_truefalse "$v"; check_rc "valid_truefalse $v" 0 $?; done
+for v in "" True FALSE yes 1 0 "true "; do valid_truefalse "$v"; check_rc "invalid_truefalse '$v'" 1 $?; done
+# OPENCCU_MALLOC_ARENA_MAX is checked with valid_int 1 1024
+for v in 1 2 8 1024; do valid_int "$v" 1 1024; check_rc "valid arena max $v" 0 $?; done
+for v in 0 1025 -1 abc 2.5 "2 " 99999999; do valid_int "$v" 1 1024; check_rc "invalid arena max '$v'" 1 $?; done
 for v in 128 256 1024 3840 65536; do valid_heap_mb "$v"; check_rc "valid_heap_mb $v" 0 $?; done
 for v in "" 0 127 65537 abc 1.5 -1 999999 " 256"; do valid_heap_mb "$v"; check_rc "invalid_heap_mb '$v'" 1 $?; done
 # hmip_heap_mb: explicit value, cgroup v2, cgroup v1, no limit, cap and floor

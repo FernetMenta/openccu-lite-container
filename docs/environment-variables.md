@@ -12,6 +12,8 @@ is not valid stops the container at start with a message that names the variable
 | [`OPENCCU_CLASSIC_RPC`](#openccu_classic_rpc) | `on` | `on`, `off` |
 | [`OPENCCU_LOCAL_NETWORKS`](#openccu_local_networks) | automatic | comma separated networks (CIDR) |
 | [`OPENCCU_HMIP_HEAP_MB`](#openccu_hmip_heap_mb) | 60 % of the memory limit | whole number, 128 to 65536 |
+| [`OPENCCU_USE_JEMALLOC`](#openccu_use_jemalloc) | `true` | `true`, `false` |
+| [`OPENCCU_MALLOC_ARENA_MAX`](#openccu_malloc_arena_max) | `2` | whole number, 1 to 1024, or empty |
 | [`OPENCCU_RADIO`](#openccu_radio) | `none` | `none`, `usb:VID:PID`, `eth:HOST[:PORT]` |
 | [`OPENCCU_RADIO_MODE`](#openccu_radio_mode) | `hmip` | `hmip`, `shared` |
 | [`OPENCCU_RADIO_LEDS`](#openccu_radio_leds) | unset | `on`, `off` |
@@ -81,6 +83,16 @@ limit allows), up to 19.
 ### `OPENCCU_HMIP_HEAP_MB`
 The Java heap of HMIPServer in MB, 128 to 65536. Unset: 60 % of the container's memory limit, at least 256 MB and at most 3840 MB. Without
 a memory limit the heap is 3840 MB.
+### `OPENCCU_USE_JEMALLOC`
+`true` (default) loads the jemalloc allocator (Debian's `libjemalloc2`, in the image) into the Homematic Manager, a Node.js program.
+glibc's `malloc` keeps freed memory in its arenas and gives it back to the system slowly, so the memory of a long-running Node.js process
+can grow over days while its heap stays flat. jemalloc returns freed pages sooner. `false` runs the Manager with glibc's `malloc`.
+HMIPServer and the other programs do not use jemalloc.
+### `OPENCCU_MALLOC_ARENA_MAX`
+Limits the number of memory arenas of glibc's `malloc` (`MALLOC_ARENA_MAX`) in every program of the container that uses it: HMIPServer
+(Java), the eQ-3 daemons, lighttpd and the Manager if jemalloc is off. glibc allows up to 8 arenas per CPU core, and each keeps its freed
+memory. The default `2` lowers the resident memory at a small cost in lock contention. An empty value (`-e OPENCCU_MALLOC_ARENA_MAX=`)
+leaves glibc's default. The start log has one `memory:` line with the effective setting.
 ## Logging
 Logs go to `/log` and to the container output, see [Logging](logging.md).
 ### `OPENCCU_LOG_LEVEL`

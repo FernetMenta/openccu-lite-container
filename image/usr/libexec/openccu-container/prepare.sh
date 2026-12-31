@@ -113,6 +113,24 @@ if [ -n "${OPENCCU_HMIP_HEAP_MB:-}" ]; then
         exit 1
     }
 fi
+# --- allocators: the arena cap reaches every process through the entrypoint; jemalloc is preloaded by hmm.sh
+if [ -n "${OPENCCU_MALLOC_ARENA_MAX-2}" ]; then
+    valid_int "${OPENCCU_MALLOC_ARENA_MAX-2}" 1 1024 || {
+        log "OPENCCU_MALLOC_ARENA_MAX='${OPENCCU_MALLOC_ARENA_MAX-2}' is not valid. Use a whole number from 1 to 1024, or empty for glibc's default."
+        exit 1
+    }
+fi
+use_jemalloc=${OPENCCU_USE_JEMALLOC:-true}
+valid_truefalse "$use_jemalloc" || { log "OPENCCU_USE_JEMALLOC='$use_jemalloc' is not valid. Use true or false."; exit 1; }
+if [ "$use_jemalloc" = true ]; then
+    jemalloc_note="jemalloc in the Homematic Manager"
+    jemalloc_lib >/dev/null || jemalloc_note="jemalloc not found, the Homematic Manager uses glibc malloc"
+else
+    jemalloc_note="glibc malloc in the Homematic Manager"
+fi
+arenas=${OPENCCU_MALLOC_ARENA_MAX-2}
+[ -z "$arenas" ] && arenas="glibc default malloc arenas" || arenas="MALLOC_ARENA_MAX=$arenas"
+log "memory: $arenas, $jemalloc_note"
 # --- /data layout (/usr/local is a symlink to /data, so /etc/config is /data/etc/config)
 umask 022
 # /usr/local/tmp is emptied at every start, as the appliance's S06InitSystem does (after the

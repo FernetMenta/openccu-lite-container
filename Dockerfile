@@ -761,7 +761,7 @@ EOF
 FROM base AS runtime-base
 ARG TARGETARCH
 # The top-level request (design section 2); apt adds the dependencies. --no-install-recommends is required.
-ARG USERLAND_PACKAGES="lighttpd lighttpd-modules-lua lighttpd-mod-openssl curl jq openssl libusb-1.0-0 libatomic1 ca-certificates"
+ARG USERLAND_PACKAGES="lighttpd lighttpd-modules-lua lighttpd-mod-openssl curl jq openssl libusb-1.0-0 libatomic1 libjemalloc2 ca-certificates"
 RUN --mount=from=lighttpd,source=/out,target=/in/lighttpd \
     --mount=type=bind,source=image/etc,target=/in/etc <<'EOF'
 #!/bin/bash

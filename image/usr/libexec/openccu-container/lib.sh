@@ -29,6 +29,22 @@ valid_leds() {
     esac
     return 1
 }
+# valid_truefalse VALUE -> 0 if VALUE is true or false.
+valid_truefalse() {
+    case $1 in
+        true | false) return 0 ;;
+    esac
+    return 1
+}
+# jemalloc_lib -> the path of Debian's libjemalloc.so.2 (a multiarch directory, so it is looked up); rc 1 if there is none.
+jemalloc_lib() {
+    for _f in /usr/lib/*/libjemalloc.so.2 /usr/lib/libjemalloc.so.2; do
+        [ -e "$_f" ] || continue
+        printf '%s\n' "$_f"
+        return 0
+    done
+    return 1
+}
 # valid_int VALUE MIN MAX -> 0 if VALUE is a decimal integer (optional minus sign, at most 6 characters) from MIN to MAX.
 valid_int() {
     case $1 in

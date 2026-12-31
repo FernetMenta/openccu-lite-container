@@ -332,6 +332,8 @@ run_hmip() {
     if wait_for 150 java_up; then
         out=$(in_c "tr '\\0' ' ' </proc/$(java_pid)/cmdline")
         if [[ $out == *" -Xmx512m "* ]]; then ok "I: OPENCCU_HMIP_HEAP_MB=512: -Xmx512m"; else bad "I: heap: $(grep -o -- '-Xmx[0-9]*m' <<<"$out")"; fi
+        out=$(in_c "echo \$(grep -c libjemalloc /proc/$(java_pid)/maps) \$(tr '\\0' '\\n' </proc/$(java_pid)/environ | grep '^MALLOC_ARENA_MAX=')")
+        if [[ $out == "0 MALLOC_ARENA_MAX=2" ]]; then ok "I: HMIPServer has MALLOC_ARENA_MAX=2 and no jemalloc"; else bad "I: HMIPServer allocator: $out"; fi
     else bad "I: HMIPServer.jar did not start with OPENCCU_HMIP_HEAP_MB=512"; fi
     "$E" rm -fv "$c" >/dev/null 2>&1
     radio_cmd quit; radio_stop

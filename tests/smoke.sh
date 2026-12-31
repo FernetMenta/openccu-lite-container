@@ -230,7 +230,7 @@ run_options() { # classic RPC off, bad option values
         if [[ $out == *'OPENCCU_AUTH=off: no login'* && $out == *'auth.mode is off'* ]]; then ok "OPENCCU_AUTH=off: both start log lines are there"; else bad "no start log line for the switched-off login"; fi
     else bad "no start with OPENCCU_AUTH=off"; "$E" logs "$c" 2>&1 | tail -5; fi
     "$E" rm -fv "$c" >/dev/null 2>&1
-    for v in OPENCCU_CLASSIC_RPC=maybe OPENCCU_AUTH=maybe OPENCCU_LOCAL_NETWORKS=10.0.0.0/33 OPENCCU_HMIP_HEAP_MB=64 OPENCCU_LOG_LEVEL=loud OPENCCU_LOG_LEVEL_HMM=loud; do
+    for v in OPENCCU_CLASSIC_RPC=maybe OPENCCU_AUTH=maybe OPENCCU_LOCAL_NETWORKS=10.0.0.0/33 OPENCCU_HMIP_HEAP_MB=64 OPENCCU_MALLOC_ARENA_MAX=0 OPENCCU_USE_JEMALLOC=maybe OPENCCU_LOG_LEVEL=loud OPENCCU_LOG_LEVEL_HMM=loud; do
         c=occ-smoke-$tag-bad; containers+=("$c"); volumes+=("$c-data")
         "$E" volume create "$c-data" >/dev/null
         rc=0; out=$("$E" run --name "$c" --user 1000:1000 "${hardening[@]}" "${nnp[@]}" -v "$c-data:/data" -e "$v" "$IMAGE" 2>&1) || rc=$?

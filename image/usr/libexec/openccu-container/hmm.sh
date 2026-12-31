@@ -73,6 +73,11 @@ HMM_LOG_LEVEL=$(log_level_for hmm)
 # the token of the Manager's own API socket: random per start, in the environment only (a token the
 # Manager generates itself is printed to the log). Browsers get in through the gate's session.
 HMM_TOKEN=$(openssl rand -hex 32)
+# jemalloc for the Manager only (OPENCCU_USE_JEMALLOC=false opts out; init-prepare checked the value and logged the setting)
+if [ "${OPENCCU_USE_JEMALLOC:-true}" = true ] && jemalloc=$(jemalloc_lib); then
+    LD_PRELOAD=$jemalloc
+    export LD_PRELOAD
+fi
 export HOME XDG_CACHE_HOME XDG_CONFIG_HOME TMPDIR HMM_PORT HMM_LOG_LEVEL HMM_TOKEN
 # the package's memory flags (none switches WebAssembly off, which node's fetch needs)
 exec nice -n 10 /opt/hmm/bin/node --max-semi-space-size=1 --optimize-for-size /opt/hmm/app/dist/cli.js \

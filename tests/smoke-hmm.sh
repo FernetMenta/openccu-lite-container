@@ -156,6 +156,10 @@ run_login() { # uid
     # uid, listeners, state on /data
     out=$(in_c "$c" 'for d in /proc/[0-9]*; do tr "\0" " " <$d/cmdline 2>/dev/null | grep -q "^/opt/hmm/bin/node" && grep "^Uid:" $d/status; done' || true)
     if [[ $out == "$(printf 'Uid:\t%s\t%s\t%s\t%s' "$uid" "$uid" "$uid" "$uid")" ]]; then ok "the Manager (node) runs as uid $uid"; else bad "Manager uid: $out"; fi
+    # allocators: the Manager has jemalloc mapped and the arena cap in its environment
+    out=$(in_c "$c" 'for d in /proc/[0-9]*; do tr "\0" " " <$d/cmdline 2>/dev/null | grep -q "^/opt/hmm/bin/node" && echo "$(grep -c libjemalloc $d/maps) $(tr "\0" "\n" <$d/environ | grep "^MALLOC_ARENA_MAX=")"; done' || true)
+    if [[ $out == [1-9]*" MALLOC_ARENA_MAX=2" ]]; then ok "the Manager runs with jemalloc mapped and MALLOC_ARENA_MAX=2"; else bad "Manager allocator: $out"; fi
+    if [[ $(logs_of "$c") == *"openccu: memory: MALLOC_ARENA_MAX=2, jemalloc in the Homematic Manager"* ]]; then ok "the start log has the memory line"; else bad "no memory line in the log"; fi
     out=$(in_c "$c" 'awk '"'"'$4=="0A" { print $2 }'"'"' /proc/net/tcp /proc/net/tcp6 | grep -i ":1F9A$"' || true)
     if [[ $out == 0100007F:1F9A ]]; then ok "port 8090 listens on the loopback only"; else bad "port 8090 sockets: $out"; fi
     if in_c "$c" 'test -s /data/hmm/config.json && test "$(stat -c %u /data/hmm)" = "$(id -u)"'; then ok "the profile is /data/hmm/config.json, owned by uid $uid"; else bad "no profile on /data"; fi

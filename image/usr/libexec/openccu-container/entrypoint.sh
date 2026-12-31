@@ -32,4 +32,10 @@ if ! ln -sfn /run /var/run 2>/dev/null; then
     echo "openccu: /var/run could not be created: /var is not writable by uid $(id -u). /run and /var must be writable." >&2
     exit 1
 fi
+# Cap the glibc malloc arenas of every process of the container (s6 hands this environment to the services). Default 2;
+# an empty OPENCCU_MALLOC_ARENA_MAX leaves glibc's default. init-prepare checks the value and stops the container if it is bad.
+if [ -n "${OPENCCU_MALLOC_ARENA_MAX-2}" ]; then
+    MALLOC_ARENA_MAX=${OPENCCU_MALLOC_ARENA_MAX-2}
+    export MALLOC_ARENA_MAX
+fi
 exec /init "$@"

@@ -137,6 +137,7 @@ and the pins of the upstream sources are derived from the openccu-lite version i
 The first complete image run showed gaps that the design did not list. Each is a reviewed change; reasons are in `.kiro/specs/openccu-lite-container/evidence/userland-rebuild.md` section 11.
 * `detect_radio_module` (Apache-2.0) is built from the original upstream `alexreinert/piVCCU` at commit `908d18fd` (`Containerfile.drm`, `make drm`). occulited runs it to probe the radio module; the release rootfs had it. Its directory tree equals tag v3.0.2 of openccu-lite's fork. NOTICE names it.
 * `libatomic1` joins the explicit package list: the Homematic Manager's `node` needs `libatomic.so.1`.
+* `libjemalloc2` joins the explicit package list: `hmm.sh` preloads it into the Homematic Manager (`OPENCCU_USE_JEMALLOC`, default on). The glibc arena cap `OPENCCU_MALLOC_ARENA_MAX` (default 2) is set in `entrypoint.sh` for every process.
 * `fetch-lite.sh` rewrites `sha256sum -s -c` to `--status` in `restoreBackup.sh` (busybox option, rejected by GNU coreutils).
 * `Containerfile.occulited` stages occulited's `deploy/lighttpd/*` and its catalog, which the release rootfs carried.
 * `assemble-image.sh` makes `var/lib` mode 1777: Podman copies the image's `/var` into the tmpfs mounted there, and the unprivileged uid must be able to create directories in it. Docker does not copy; the mode is harmless there.
