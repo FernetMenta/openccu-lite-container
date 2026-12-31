@@ -1,0 +1,5 @@
+# Disabled for the whole repository (CI runs shellcheck from Ubuntu 24.04, make lint-container the same version):
+# SC2317  functions that are only called indirectly (traps, test runners, callbacks) look unreachable
+# SC2015  "cmd && ok ... || bad ..." is the test reporting idiom of tests/*.sh; ok and bad do not fail
+# SC2016  single quotes are used on purpose for code that runs inside a container or in a Go template
+disable=SC2317,SC2015,SC2016

@@ -41,7 +41,7 @@ valid_int() {
 # variable OPENCCU_LOG_LEVEL_<SERVICE in capitals> if set and not empty, else OPENCCU_LOG_LEVEL,
 # else info.
 log_level_for() {
-    _up=$(printf '%s' "$1" | tr 'a-z' 'A-Z')
+    _up=$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')
     case $_up in '' | *[!A-Z]*) printf 'info\n'; return 0 ;; esac
     eval "_lv=\${OPENCCU_LOG_LEVEL_$_up:-}"
     [ -n "$_lv" ] || _lv=${OPENCCU_LOG_LEVEL:-}

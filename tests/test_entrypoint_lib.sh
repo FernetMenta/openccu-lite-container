@@ -81,7 +81,7 @@ valid_int "" 0 99; check_rc "invalid_int empty" 1 $?
 check "log_level_for default" info "$(unset OPENCCU_LOG_LEVEL OPENCCU_LOG_LEVEL_BRIDGE; log_level_for bridge)"
 check "log_level_for global" debug "$(unset OPENCCU_LOG_LEVEL_BRIDGE; OPENCCU_LOG_LEVEL=debug log_level_for bridge)"
 check "log_level_for override" trace "$(OPENCCU_LOG_LEVEL=warn OPENCCU_LOG_LEVEL_BRIDGE=trace log_level_for bridge)"
-check "log_level_for empty override" warn "$(OPENCCU_LOG_LEVEL=warn OPENCCU_LOG_LEVEL_BRIDGE= log_level_for bridge)"
+check "log_level_for empty override" warn "$(OPENCCU_LOG_LEVEL=warn OPENCCU_LOG_LEVEL_BRIDGE='' log_level_for bridge)"
 check "log_level_for other service" warn "$(OPENCCU_LOG_LEVEL=warn OPENCCU_LOG_LEVEL_BRIDGE=trace log_level_for hmm)"
 check "log_level_for bad name" info "$(OPENCCU_LOG_LEVEL=warn log_level_for 'a;b')"
 check "log_rotation default" "n10 s1000000" "$(unset OPENCCU_LOG_SIZE OPENCCU_LOG_FILES; log_rotation hmm)"

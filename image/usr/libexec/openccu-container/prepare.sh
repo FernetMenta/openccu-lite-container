@@ -54,6 +54,7 @@ if [ "$radio_mode" = shared ]; then
         log "OPENCCU_RADIO_MODE=shared needs a radio module: set OPENCCU_RADIO (usb:... or eth:...)."
         exit 1
     fi
+    # shellcheck disable=SC2119 # rtprio_soft without an argument reads the current limit
     rtprio=$(rtprio_soft)
     if [ "$rtprio" -lt 10 ]; then
         log "OPENCCU_RADIO_MODE=shared: RLIMIT_RTPRIO is $rtprio, needs 10 or more. Start with --ulimit rtprio=10:10 or LimitRTPRIO=10, see docs/priority.md."

@@ -386,7 +386,7 @@ run_measure() { # uid
     radio_start "n$uid" 0 --module || return
     bridge_start "n$uid" "$uid" "$radio_port" || return
     out=$(in_c "/usr/libexec/openccu-container/rfmeasure --count 50 --interval 1ms $link" 2>&1 || true)
-    echo "$out" | sed 's/^/     /'
+    printf '     %s\n' "${out//$'\n'/$'\n'     }"
     if [[ $out == *"requests=50 answered=50 "* && $out == *p50=* && $out == *p99=* ]]; then ok "N: rfmeasure: 50 of 50 answered, percentiles printed"; else bad "N: rfmeasure: $out"; fi
     "$E" rm -fv "$c" >/dev/null 2>&1
     radio_cmd quit; radio_stop
