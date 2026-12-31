@@ -72,7 +72,7 @@ in_container() { "$E" exec "$1" sh -c "$2"; }
 run_case() { # uid
     local uid=$1 c vol p pw jar out start t0 t1 rc
     echo "== $E, uid $uid"
-    start_case "u$uid" "$uid"
+    start_case "u$uid" "$uid" -e OPENCCU_CLASSIC_RPC=on
     p=$(host_port "$c" 8080)
     if wait_for 90 api_up "$p"; then ok "HTTP API answers on the published port ($p)"; else
         bad "HTTP API did not answer within 90 s"; "$E" logs "$c" 2>&1 | tail -20; return
@@ -87,7 +87,7 @@ run_case() { # uid
     out=$(listeners "$c")
     if [[ $out == "2001 2010 8080 9292" ]]; then ok "listening beyond loopback: only 8080 and the classic RPC ports ($out)"; else bad "listening ports: $out"; fi
     out=$(in_container "$c" "curl -s -m 5 -o /dev/null -w '%{http_code}' -d x http://127.0.0.1:2010/" || true)
-    if [[ $out == [1-5]?? ]]; then ok "classic RPC (OPENCCU_CLASSIC_RPC on by default): port 2010 answers HTTP $out (no HmIP module behind it yet)"; else bad "port 2010 answer: $out"; fi
+    if [[ $out == [1-5]?? ]]; then ok "classic RPC (OPENCCU_CLASSIC_RPC=on): port 2010 answers HTTP $out (no HmIP module behind it yet)"; else bad "port 2010 answer: $out"; fi
     if in_container "$c" 'test -e /data/etc/config/classicRpcPlain && ! test -e /data/etc/config/classicRpcTLS'; then ok "classicRpcPlain exists, classicRpcTLS does not"; else bad "classic RPC markers wrong"; fi
     # no process as uid 0, no capabilities
     out=$(in_container "$c" 'grep -h "^Uid:" /proc/[0-9]*/status | sort -u')
@@ -198,9 +198,17 @@ run_negative() {
     if [[ $rc -ne 0 && $out == *"/run and /var must be writable"* ]]; then ok "unwritable /var: exit $rc and a clear message"; else bad "unwritable /var: rc=$rc"; echo "$out" | tail -5; fi
 }
 
-run_options() { # classic RPC off, bad option values
+run_options() { # classic RPC default off, bad option values
     local c rc out
     echo "== $E, options"
+    start_case classic-default 1000
+    if wait_for 90 api_up "$(host_port "$c" 8080)"; then ok "starts without OPENCCU_CLASSIC_RPC"; else bad "no start without OPENCCU_CLASSIC_RPC"; "$E" logs "$c" 2>&1 | tail -5; fi
+    out=$(listeners "$c")
+    if [[ $out == 8080 ]]; then ok "default: only port 8080 listens beyond loopback"; else bad "default listening ports: $out"; fi
+    out=$(in_container "$c" "curl -s -m 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:2010/" || true)
+    if [[ $out == 000 ]]; then ok "default: port 2010 does not answer"; else bad "default: port 2010 answers ($out)"; fi
+    if [[ $("$E" logs "$c" 2>&1) == *"classic RPC off,"* ]]; then ok "default: the start line says classic RPC off"; else bad "default: start line lacks 'classic RPC off'"; fi
+    "$E" rm -fv "$c" >/dev/null 2>&1
     start_case classic-off 1000 -e OPENCCU_CLASSIC_RPC=off
     if wait_for 90 api_up "$(host_port "$c" 8080)"; then ok "starts with OPENCCU_CLASSIC_RPC=off"; else bad "no start with OPENCCU_CLASSIC_RPC=off"; "$E" logs "$c" 2>&1 | tail -5; fi
     out=$(listeners "$c")

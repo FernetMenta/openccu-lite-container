@@ -49,9 +49,11 @@ Never run both systems on the same module at once.
 ## ioBroker
 The `hm-rpc` instances can reach the container in two ways. Convert the existing instances; do not create new ones, because a new instance
 number changes every object id.
-**Classic RPC (no change for the instance).** `OPENCCU_CLASSIC_RPC` is `on` by default. The instance keeps its daemon type and connects to
+**Classic RPC (no change for the instance).** `OPENCCU_CLASSIC_RPC` is `off` by default; set it to `on` for this. The instance keeps its daemon type and connects to
 the ports 2001 (BidCos-RF), 2010 (HmIP) and 9292 (virtual devices) of the container. This works only for an ioBroker on the same
-container network, because the ports are never published and the container calls back to the instance. Use it as a first step.
+container network, because the ports are never published and the container calls back to the instance. Classic RPC carries no names:
+on a CCU they come from its ReGa (through the `hm-rega` adapter), and openccu-lite has no ReGa. Devices and channels therefore get no
+names in ioBroker, and `hm-rega` does not work with the container. Use the openccu-lite daemon type instead.
 **The openccu-lite daemon type (recommended).** Set the daemon of each instance to *openccu-lite* (`hm-rpc` 4.3.0 or later), as in
 openccu-lite's [ioBroker guide](https://git.openccu-lite.de/openccu-lite/openccu-lite/src/branch/main/docs/iobroker.md). Differences for
 the container:
@@ -62,4 +64,3 @@ the container:
   ioBroker may be on another subnet or behind a firewall.
 * Client registration (the **Pair** button of the instance) must come from a local network, see
   [Networking](networking.md#client-registration). For ioBroker in another subnet with a public range, set `OPENCCU_LOCAL_NETWORKS`.
-When all instances use the openccu-lite daemon type, set `OPENCCU_CLASSIC_RPC=off`.

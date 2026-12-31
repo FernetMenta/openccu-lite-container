@@ -25,7 +25,7 @@ the image for the same openccu-lite version (the signal tag, see [docs/building.
 - Homematic Manager bundled and shown in openccu-lite's add-on menu as on the appliance.
 - Login on by default, switchable off with `OPENCCU_AUTH=off`.
 - Import of an OpenCCU backup (`.sbk`), logging to `/log` with rotation, the image tag in the first log line.
-- Classic RPC on by default for existing `hm-rpc` instances (`OPENCCU_CLASSIC_RPC`), client registration limited to local networks
+- Classic RPC for existing `hm-rpc` instances, off by default (`OPENCCU_CLASSIC_RPC=on` switches it on; it carries no device names), client registration limited to local networks
   (`OPENCCU_LOCAL_NETWORKS`), the JVM heap of HMIPServer (`OPENCCU_HMIP_HEAP_MB`).
 - Multi-architecture images (amd64, arm64) on `ghcr.io`, tagged `<version>-r<n>`, `<version>` and `latest`, with a weekly rebuild
   when the Debian base image is newer.

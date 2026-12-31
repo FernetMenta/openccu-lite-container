@@ -91,7 +91,7 @@ else
     log "warning: /log is not writable by uid $uid: the service logs go to the container output only (mount a volume at /log that this uid may write to)"
 fi
 # --- classic RPC (ports 2001, 2010, 9292 inside the container; never publish them)
-classic=${OPENCCU_CLASSIC_RPC:-on}
+classic=${OPENCCU_CLASSIC_RPC:-off}
 valid_onoff "$classic" || { log "OPENCCU_CLASSIC_RPC='$classic' is not valid. Use on or off."; exit 1; }
 # --- login (decided at every start: on = the login, off = no login at all; an earlier start's value in
 # occulited.json does not matter, see occulited.sh)

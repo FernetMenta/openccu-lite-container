@@ -47,12 +47,12 @@ Then open `http://<host>:8080`. The web UI asks for the first administrator on t
   `openccu-lite-container 3.1.0-r1 (openccu-lite 3.1.0, OpenCCU-Base 3.89.16)`.
 Ready-to-use files for Quadlet (rootful and rootless), `podman kube play` and Compose are in [docs/examples/](docs/examples/README.md).
 ## Configuration
-All settings are environment variables. The container works without any of them: HTTP port 8080, no radio, login on, classic RPC on.
+All settings are environment variables. The container works without any of them: HTTP port 8080, no radio, login on, classic RPC off.
 | Variable | Purpose |
 | --- | --- |
 | `OPENCCU_RADIO`, `OPENCCU_RADIO_MODE` | the radio module and the BidCos-RF/HmIP sharing |
 | `OPENCCU_AUTH` | login on (default) or off |
-| `OPENCCU_CLASSIC_RPC` | classic RPC on (default) or off |
+| `OPENCCU_CLASSIC_RPC` | classic RPC off (default) or on |
 | `OPENCCU_LOCAL_NETWORKS` | the networks that may register API clients |
 | `OPENCCU_HTTP_PORT`, `OPENCCU_HMIP_HEAP_MB`, `OPENCCU_RADIO_LEDS`, `OPENCCU_LOG_LEVEL` and more | see the reference |
 The complete list with defaults and allowed values: [docs/environment-variables.md](docs/environment-variables.md).

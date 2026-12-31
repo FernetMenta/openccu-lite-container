@@ -976,7 +976,7 @@ ENV PATH=/command:/usr/bin:/bin:/usr/sbin:/sbin \
     S6_KILL_GRACETIME=3000 \
     S6_VERBOSITY=1 \
     OPENCCU_HTTP_PORT=8080 \
-    OPENCCU_CLASSIC_RPC=on \
+    OPENCCU_CLASSIC_RPC=off \
     OPENCCU_RADIO=none \
     OPENCCU_LOG_LEVEL=info
 EXPOSE 8080

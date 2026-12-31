@@ -8,7 +8,7 @@ is not valid stops the container at start with a message that names the variable
 | --- | --- | --- |
 | [`OPENCCU_HTTP_PORT`](#openccu_http_port) | `8080` | port number, 1 to 65535 |
 | [`OPENCCU_HTTPS_PORT`](#openccu_https_port) | ignored | any |
-| [`OPENCCU_AUTH`](#openccu_auth) | `on` | `on`, `off` |
+| [`OPENCCU_AUTH`](#openccu_auth) | `off` | `on`, `off` |
 | [`OPENCCU_CLASSIC_RPC`](#openccu_classic_rpc) | `on` | `on`, `off` |
 | [`OPENCCU_LOCAL_NETWORKS`](#openccu_local_networks) | automatic | comma separated networks (CIDR) |
 | [`OPENCCU_HMIP_HEAP_MB`](#openccu_hmip_heap_mb) | 60 % of the memory limit | whole number, 128 to 65536 |
@@ -42,9 +42,9 @@ the web port is the administrator. Use `off` only on a trusted network, or behin
 * Client registration (the six-digit code) is the same in both modes.
 * With `off` the start log has a `WARNING` line.
 ### `OPENCCU_CLASSIC_RPC`
-`on` (default) or `off`. Classic RPC is the XML-RPC interface of a CCU on the ports 2001 (BidCos-RF), 2010 (HmIP) and 9292 (virtual
-devices). It has no login. It is on so that existing `hm-rpc` instances in classic mode keep working. Port 2001 has a backend only with
-`OPENCCU_RADIO_MODE=shared`. Switch it off after you have moved the clients to the openccu-lite daemon type. **Never publish these
+`off` (default) or `on`. Classic RPC is the XML-RPC interface of a CCU on the ports 2001 (BidCos-RF), 2010 (HmIP) and 9292 (virtual
+devices). It has no login. Switch it on for existing `hm-rpc` instances in classic mode. Classic RPC carries no device names (openccu-lite has no ReGa); the openccu-lite daemon type of `hm-rpc` does not need it. Port 2001 has a backend only with
+`OPENCCU_RADIO_MODE=shared`. **Never publish these
 ports.** Without publishing, only containers on the same container network can reach them. See
 [Networking](networking.md#classic-rpc).
 ### `OPENCCU_LOCAL_NETWORKS`

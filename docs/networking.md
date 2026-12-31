@@ -8,7 +8,7 @@ radio module is reached over USB (a device node) or over the network (an HB-RF-E
 | Port | In the container | What it is | Publish it? |
 | --- | --- | --- | --- |
 | 8080 (`OPENCCU_HTTP_PORT`) | listens | Web UI, APIs (lite-rpc, XML-RPC, metadata), Homematic Manager at `/addons/hmm/`. Plain HTTP | Only to a trusted network, or behind a reverse proxy that adds TLS |
-| 2001, 2010, 9292 | listens while `OPENCCU_CLASSIC_RPC=on` | Classic RPC: BidCos-RF (2001, shared mode only), HmIP (2010), virtual devices (9292). No login | **Never** |
+| 2001, 2010, 9292 | listens only with `OPENCCU_CLASSIC_RPC=on` (default `off`) | Classic RPC: BidCos-RF (2001, shared mode only), HmIP (2010), virtual devices (9292). No login | **Never** |
 | 3008 (UDP) | outbound | HB-RF-ETH radio module (`OPENCCU_RADIO=eth:HOST[:PORT]`) | n/a |
 Everything else (`occulited`, the Homematic Manager, `rfd`, HMIPServer) listens on `127.0.0.1` inside the container and is not
 reachable from outside.
@@ -18,8 +18,9 @@ to eQ-3's servers for the HmIP key exchange where the local key mode is not used
 Classic RPC is the interface that existing `hm-rpc` instances (daemon type `rfd`, `HMIP` and so on) use. It has no login and no
 encryption. That is why it is on a separate port set that you do not publish: only containers on the same container network can reach
 it. Everyone who reaches it can control every device.
-* Leave `OPENCCU_CLASSIC_RPC=on` while existing classic instances still run. Switch it off when all clients use the openccu-lite
-  daemon type of `hm-rpc` (see [Migrating from OpenCCU](migrating-from-openccu.md#iobroker)). With `off`, only port 8080 is open.
+* Classic RPC is off by default, and only port 8080 is open. Set `OPENCCU_CLASSIC_RPC=on` only for classic clients that cannot use the
+  openccu-lite daemon type of `hm-rpc` (see [Migrating from OpenCCU](migrating-from-openccu.md#iobroker)). Classic RPC carries no
+  device names.
 * A classic client needs a callback: the container connects back to the client's address. Both must be able to reach each other, so
   put the client on the same container network. A client behind a firewall or a different subnet cannot use classic RPC. Use the
   openccu-lite daemon type there, which needs no callback.

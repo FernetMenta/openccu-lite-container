@@ -206,7 +206,7 @@ run_net() {
     "$E" network create --subnet "172.30.$((sub + 1)).0/24" "$nb" >/dev/null && networks+=("$nb")
     a=occ-t6-$tag-a; b=occ-t6-$tag-b; cl=occ-t6-$tag-client; px=occ-t6-$tag-proxy
     containers+=("$a" "$b" "$cl" "$px"); new_volume "$a-data"; new_volume "$b-data"
-    "$E" run -d --name "$a" --user "$uid:$uid" "${hardening[@]}" --network "$na" -v "$a-data:/data" -p 127.0.0.1::8080 "$IMAGE" >/dev/null
+    "$E" run -d --name "$a" --user "$uid:$uid" "${hardening[@]}" --network "$na" -v "$a-data:/data" -p 127.0.0.1::8080 -e OPENCCU_CLASSIC_RPC=on "$IMAGE" >/dev/null
     "$E" run -d --name "$b" --user "$uid:$uid" "${hardening[@]}" --network "$na" -v "$b-data:/data" \
         -e OPENCCU_LOCAL_NETWORKS=10.99.0.0/16 "$IMAGE" >/dev/null
     "$E" run -d --name "$cl" --user "$uid:$uid" "${hardening[@]}" --network "$na" --entrypoint sleep "$IMAGE" 900 >/dev/null

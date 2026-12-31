@@ -9,7 +9,7 @@ container`, and the web UI does not show its page.
 > administrator approves the code on the Status page. **Pairing** is only for Homematic devices.
 ## How it is reached
 * **ioBroker and other clients** talk to it on the container network: plain HTTP to the web port (default 8080,
-  `OPENCCU_HTTP_PORT`), and XML-RPC where classic RPC is on. No proxy and no TLS are needed. Clients on the same container network
+  `OPENCCU_HTTP_PORT`), and XML-RPC where classic RPC is switched on. No proxy and no TLS are needed. Clients on the same container network
   need no published port.
 * **The web UI** is for people. To reach it from outside the container network, put a reverse proxy in front of it. The proxy
   can add TLS. The container itself never does TLS.
@@ -23,7 +23,7 @@ container`, and the web UI does not show its page.
 | Radio module connection | HB-RF-USB-2 and HB-RF-ETH through the radio bridge, selected with `OPENCCU_RADIO` ([Radio module](radio.md)). The radio connection plan and the restart of `hmipserver` work through s6 (`s6-svc`) instead of systemd. |
 | Backup: create, download, upload, restore, import of an OpenCCU `.sbk` | Directory and SFTP targets. A restore or an import ends with an internal restart: the container exits and the engine's restart policy starts it again. Use `--restart=always` (or `Restart=always`). See [Backup, restore and import](restore-backup.md). |
 | Firmware of HmIP **devices** (over-the-air updates) | Works. It runs inside `HMIPServer.jar` and is driven from Homematic Manager or the system's own firmware pages. Downloads need outbound HTTPS. Files are deployed to `/data/etc/config/firmware`, the directory HMIPServer reads. |
-| Classic RPC (ports 2001, 2010, 9292, no login) | On by default so that existing classic `hm-rpc` instances keep working. Turn it off with `OPENCCU_CLASSIC_RPC=off`. It has no login, so never publish its ports ([Networking](networking.md#classic-rpc)). |
+| Classic RPC (ports 2001, 2010, 9292, no login) | Off by default. Turn it on with `OPENCCU_CLASSIC_RPC=on` for classic `hm-rpc` instances; they get no device names. It has no login, so never publish its ports ([Networking](networking.md#classic-rpc)). |
 | Login | On by default. `OPENCCU_AUTH=off` removes the login for the web UI and the APIs together; use it only on a trusted network. The variable decides at every start, in both directions (see "No login" below). All variables: [Environment variables](environment-variables.md). |
 ## After importing an OpenCCU backup
 
