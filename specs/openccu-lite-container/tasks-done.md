@@ -210,6 +210,8 @@ Status as of 2026-12-29 (Task 7 postponed, Task 17 done, Task 19 done: the image
 - [ ] 11. Documentation and migration guide — _Req 7_
   - README quick start, migration from the OpenCCU container, limitations, compatibility
     table, issue templates, upstream proposal for the occulited patches.
+  - 2026-12-31: mostly done for the user (README quick start, the user docs in `docs/`, `docs/migrating-from-openccu.md`). Dropped by the
+    user: compatibility table (never defined), issue templates. The release step moved to Task 26.
 
 ## Task 12
 

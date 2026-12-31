@@ -56,11 +56,11 @@ Requirement references are to `requirements.md`.
   - Details: [notes/eq3-char-loop-userspace-investigation.md](notes/eq3-char-loop-userspace-investigation.md), [notes/task25-stage0-spike.md](notes/task25-stage0-spike.md),
     [designs/radio-protocol.md](designs/radio-protocol.md) sections 17 to 19, [evidence/task7-2026-12-30.md](evidence/task7-2026-12-30.md).
 
+- [ ] 26. First release 3.1.0 — _Req 8.3_
+  - When openccu-lite 3.1.0 is out: rename `## [WORK IN PROGRESS]` in CHANGELOG.md to `## [3.1.0.0] <date>` and push the signal tag `3.1.0.0`
+    (docs/building.md).
 - [ ] 11. Documentation and migration guide — _Req 7_
-  - State: mostly done for the user (2026-12-31): README quick start, the user docs in `docs/` and `docs/migrating-from-openccu.md` exist.
-  - Remaining: upstream proposal for the occulited patches (under way through occulited PR #3, see Task 25). Dropped by the user
-    (2026-12-31): compatibility table, issue templates.
-  - Before the first release (3.1.0): rename `## [WORK IN PROGRESS]` in CHANGELOG.md to `## [3.1.0.0] <date>` and push the signal tag `3.1.0.0` (docs/building.md).
+  - Remaining: upstream proposal for the occulited patches (under way through occulited PR #3, see Task 25).
 - [ ] 23. (later, to look into) Radio module firmware update through the container — _user, 2026-12-30_
   - State: out of scope today (Requirements 2.1, 4.2). The read-only test in the Task 7 window was positive (handover).
   - Remaining: look into `hmip-copro-update.jar` over the bridge's PTY, as a mode of `rfbridge` or a service started on request; then decide whether it becomes a feature, with a recovery path for a failed flash.
