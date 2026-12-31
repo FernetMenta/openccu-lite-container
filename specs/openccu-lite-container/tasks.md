@@ -34,6 +34,8 @@ Requirement references are to `requirements.md`.
     - ioBroker with BidCos-RF (skipped by the user in the 2026-12-31 round).
     - Deferred by the user: device firmware update (see Task 23), 24 h soak.
   - Decisions that still apply: production only in agreed windows, each phase approved, old system always restored (2026-12-28); udev rule stays installed (2026-12-31).
+    Start without the board (user, 2026-12-31): accepted as it is and documented (docs/radio.md): a container set up for a USB module does not
+    start without it; no placeholder or bridge change (investigation: `.agents/tasks/start-without-board/report.md`).
   - Details: [evidence/task7-2026-12-30.md](evidence/task7-2026-12-30.md), [evidence/iobroker-test-2026-12-31.md](evidence/iobroker-test-2026-12-31.md),
     [notes/task7-minimal-test-plan.md](notes/task7-minimal-test-plan.md), [notes/handover.md](notes/handover.md).
 
