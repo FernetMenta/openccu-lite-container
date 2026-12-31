@@ -58,7 +58,8 @@ Requirement references are to `requirements.md`.
 
 - [ ] 11. Documentation and migration guide — _Req 7_
   - State: mostly done for the user (2026-12-31): README quick start, the user docs in `docs/` and `docs/migrating-from-openccu.md` exist.
-  - Remaining: compatibility table, issue templates, upstream proposal for the occulited patches.
+  - Remaining: upstream proposal for the occulited patches (under way through occulited PR #3, see Task 25). Dropped by the user
+    (2026-12-31): compatibility table, issue templates.
   - Before the first release (3.1.0): rename `## [WORK IN PROGRESS]` in CHANGELOG.md to `## [3.1.0.0] <date>` and push the signal tag `3.1.0.0` (docs/building.md).
 - [ ] 23. (later, to look into) Radio module firmware update through the container — _user, 2026-12-30_
   - State: out of scope today (Requirements 2.1, 4.2). The read-only test in the Task 7 window was positive (handover).
