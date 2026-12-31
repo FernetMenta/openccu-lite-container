@@ -26,8 +26,9 @@ Network=openccu
 # useful for the HmIP mode. Containers inherit the limits of the service.
 LimitRTPRIO=10
 LimitNICE=40
-# A restore or import ends the container on purpose; systemd starts it again.
+# A restore, import or USB re-plug ends the container on purpose; systemd starts it again.
 Restart=always
+RestartSec=5
 TimeoutStartSec=300
 
 [Install]

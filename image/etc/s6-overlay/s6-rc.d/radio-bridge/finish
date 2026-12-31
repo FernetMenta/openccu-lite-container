@@ -1,4 +1,7 @@
 #!/command/with-contenv sh
+# exit 76: the USB module came back as another device, which the container cannot open. End the container (as after a restore), so that
+# the engine creates it again and resolves the device path anew.
+[ "${1:-}" != 76 ] || exec s6-svscanctl -t /run/service
 # shared mode: a bridge exit (75 after a reconnect included) starts the chain over: multimacd restarts, and its finish restarts rfd and hmipserver
 [ "${OPENCCU_RADIO_MODE:-hmip}" = shared ] || exit 0
 rm -f /run/openccu/multimacd.state

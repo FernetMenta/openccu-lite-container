@@ -1,5 +1,5 @@
 # Radio module
-**Short version:** set `OPENCCU_RADIO` to `usb:10c4:8c07` (HB-RF-USB-2) and pass the module's USB node with `--device`, or set it to
+**Short version:** set `OPENCCU_RADIO` to `usb:10c4:8c07` (HB-RF-USB-2) and pass the module with `--device` (through the [udev rule](#the-udev-rule)), or set it to
 `eth:HOST` (HB-RF-ETH). Nothing else is needed for HmIP. For BidCos-RF devices on the same module set `OPENCCU_RADIO_MODE=shared`.
 The container bridges one radio module to a pseudo terminal (PTY) at `/run/openccu/raw-uart`, and HMIPServer opens that PTY like a
 serial port. The bridge is `rfbridge`, a Go program of this repository (source in [`rfbridge/`](../rfbridge/)). Its s6 service is named
@@ -16,35 +16,50 @@ Every variable with default and allowed values is in [Environment variables](env
 | `OPENCCU_RADIO_STATS_INTERVAL` | seconds between two `stats` lines of the bridge, 0 = off. Default 60 |
 | `OPENCCU_RADIO_RTPRIO`, `OPENCCU_RADIO_NICE` | the priority the bridge asks for, see [Process priority](priority.md) |
 | `OPENCCU_LOG_LEVEL_BRIDGE` | log level of the bridge, see [Logs](#logs) |
-A value that is not valid stops the container with a message that names the variable. The bridge never detaches a kernel driver from a
-USB module that another driver holds. It has no HTTP API and opens no listening socket.
+A value that is not valid stops the container with a message that names the variable. For a USB module the bridge detaches a kernel driver that holds the interface (and attaches it again at exit). It has no HTTP API and opens no listening socket.
 The HB-RF-ETH protocol has no authentication or encryption. Keep the box on a trusted network.
 ## USB module
-Pass only the one device node, not `/dev`, and the same path inside the container as on the host:
+Pass the module through a fixed symlink that a udev rule keeps pointing at the current node, and mount it at any path of the form
+`/dev/bus/usb/BBB/DDD` inside. The bridge finds the module there by its USB id, so the path inside need not be the number on the host:
 ```sh
-podman run ... --device /dev/bus/usb/003/004 -e OPENCCU_RADIO=usb:10c4:8c07 ...
+podman run ... --device /dev/openccu-radio:/dev/bus/usb/099/001 -e OPENCCU_RADIO=usb:10c4:8c07 ...
 ```
-Find the node with `lsusb -d 10c4:8c07` (bus 003, device 004 is `/dev/bus/usb/003/004`). A udev symlink is not enough.
-### Access for the container uid
-The USB node belongs to `root` and is not writable by others by default. The container uid (1000 by default) needs read and write
-access. Give it by group, with a udev rule on the host, for example `/etc/udev/rules.d/99-homematic-radio.rules`:
+The rule that creates the symlink and gives the access follows. Pass only this one device, not `/dev`.
+### The udev rule
+The USB node belongs to `root` and is not writable by others by default, and its number changes at every plug-in. One rule on the host fixes both.
+Put it in `/etc/udev/rules.d/99-openccu-radio.rules`:
 ```
-SUBSYSTEM=="usb", ATTR{idVendor}=="10c4", ATTR{idProduct}=="8c07|8d81|8d91|8e4a", GROUP="plugdev", MODE="0660"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="10c4", ATTR{idProduct}=="8c07|8d81|8d91|8e4a", GROUP="plugdev", MODE="0660", SYMLINK+="openccu-radio"
 ```
-Reload the rules (`sudo udevadm control --reload && sudo udevadm trigger`) and add the group to the container:
+Reload the rules (`sudo udevadm control --reload && sudo udevadm trigger`). `/dev/openccu-radio` then points at the node of the module and
+disappears when it is unplugged. Add the group to the container (use a group that holds no other USB device):
 * Rootful Podman, Docker: `--group-add "$(getent group plugdev | cut -d: -f3)"` (the number, not the name). In a Quadlet file:
   `GroupAdd=` (in a `.container`), or `supplementalGroups: [<gid>]` in the pod YAML.
 * Rootless Podman: `--group-add keep-groups` (with `crun`), and the host user is a member of the group.
-### After a re-plug: known limitation
-The device number at the end of the node changes every time the module is plugged in again, and when the host re-enumerates the USB bus
-(a reboot, a hub reset). The container keeps the old path, which no longer exists. The bridge then logs `not found / no permission` every
-30 seconds and cannot find the module. **Restart the container with the new node** (recreate it with the new `--device`; a plain
-`restart` keeps the old path). There is no workaround inside the container: it has no access to the host's device tree.
+Do not use two modules with the same USB id on one host: udev links only one of them.
+### After a re-plug
+While the module is unplugged the container keeps running (web UI, ioBroker connections), and the bridge logs `lost usb 10c4:8c07` and
+tries again every 2 seconds. The container cannot open the module's new node: access to a device node is fixed to its device number when the
+container is created. The bridge therefore reads the host's `/sys/bus/usb/devices` (readable without privileges). When it finds the module there
+under a bus and device number other than before, in two checks 2 seconds apart, it logs `radio module is back as another USB device`, exits with status 76
+and the container ends. The engine creates it again and resolves `/dev/openccu-radio` to the new node. If the module comes back as the same
+node (a USB error without a re-plug), the bridge reconnects as before, and in the [shared mode](#sharing-the-module-between-bidcos-rf-and-hmip) the chain restarts.
+This needs an engine that creates the container again from its definition at every start:
+| Engine | After the container ended |
+| --- | --- |
+| Podman, Quadlet `.kube` or `.container` with `Restart=always` | works. Put `RestartSec=5` in `[Service]` |
+| Docker, Docker Compose with `restart: always` or `unless-stopped` | works (not `on-failure`: the container ends with status 0) |
+| `podman run --restart=always`, `podman restart`, a restart policy in the pod YAML | restart with the **old** node, the module is not found. Remove the container and run it again (`podman run --replace`) |
+If the module is still unplugged when the container is created again, the symlink is missing and the start fails. A Quadlet unit with `Restart=always`
+keeps trying and starts once the module is back. Docker does not try again: start the container with `docker start` (or `docker compose up -d`)
+after the module is plugged in.
+On a host where `hb_rf_usb_2` (piVCCU) still holds the module, the bridge detaches that driver. It logs `usb: detached kernel driver hb_rf_usb_2 from interface 0`
+and attaches the driver again when it ends.
 ### Messages
 * If the module is not found or cannot be opened, the bridge logs `not found / no permission (reason)` and tries again every 2 seconds. The
   message appears at the first failure, again when the reason changes, and then at most every 30 seconds.
-* If a kernel driver (`cp210x`, `hb_rf_usb_2`) holds the module, the attempt fails and the log names the driver. Free the module on the
-  host, see [Migrating from OpenCCU](migrating-from-openccu.md#free-the-radio-module).
+* If a kernel driver (`cp210x`, `hb_rf_usb_2`) holds the module, the bridge detaches it and logs the driver. If the detach is refused, the
+  attempt fails and the log gives the reason.
 * Every open resets the module (50 ms), also after a reconnect.
 ## HB-RF-ETH
 `OPENCCU_RADIO=eth:192.168.1.50` (or a name, with port `:3008` by default). The container talks UDP to the box. Let only one
@@ -69,7 +84,7 @@ Harmless warnings. `FastMacResponder could not set port priority: Inappropriate 
 asks the serial driver of the original board for a lower latency with an ioctl that a PTY does not have, and carries on without it.
 If the bridge loses the module and reconnects, or if `multimacd` stops, the whole chain restarts: the bridge, `multimacd`, `rfd` and HMIPServer
 stop and start again in that order. That is on purpose, because a slave connection cannot survive a new link to the module. Expect an
-interruption of some seconds after a reconnect. (A module that returns under a new USB node needs a restart of the container, see above.)
+interruption of some seconds after a reconnect. (A module that returns under a new USB node ends the container, see [After a re-plug](#after-a-re-plug).)
 Limits. The container has one BidCos-RF interface. In `shared` mode the radio plan must find a dual-protocol module; otherwise `multimacd`
 logs why it is not needed and stays down.
 ## Logs

@@ -37,8 +37,8 @@ podman run -d --name openccu --user 1000:1000 --cap-drop=ALL --security-opt no-n
   ghcr.io/fernetmenta/openccu-lite-container:3.0.3
 ```
 Then open `http://<host>:8080`. The web UI asks for the first administrator on the first visit.
-* Use a USB module instead with `--device /dev/bus/usb/<bus>/<device> -e OPENCCU_RADIO=usb:10c4:8c07`, and give the container uid
-  access to the node ([USB module](docs/radio.md#usb-module)).
+* Use a USB module instead with `--device /dev/openccu-radio:/dev/bus/usb/099/001 -e OPENCCU_RADIO=usb:10c4:8c07`, and install the udev rule that creates
+  the symlink and gives access ([USB module](docs/radio.md#usb-module)).
 * Publish only 8080, and only to a trusted network or behind a reverse proxy that adds TLS. The classic RPC ports 2001, 2010 and 9292
   are never published ([Networking](docs/networking.md)).
 * A named volume at `/data` is writable by any uid. A bind mount must belong to the container uid ([Volumes](docs/volumes.md)).

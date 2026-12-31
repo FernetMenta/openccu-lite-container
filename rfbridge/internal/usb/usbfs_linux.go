@@ -182,6 +182,16 @@ func (f FS) Open(path string) (Device, error) {
 	return &node{fd: fd, wakeR: p[0], wakeW: p[1], pending: map[*usbURB]*URB{}}, nil
 }
 
+// Number is the bus and device number of the node: its device number is 189:((bus-1)*128 + device-1).
+func (f FS) Number(path string) (int, int) {
+	var st syscall.Stat_t
+	if syscall.Stat(path, &st) != nil || (st.Rdev>>8)&0xfff != 189 {
+		return 0, 0
+	}
+	minor := int(st.Rdev&0xff | (st.Rdev>>12)&0xfff00)
+	return minor/128 + 1, minor%128 + 1
+}
+
 type node struct {
 	fd           int
 	wakeR, wakeW int

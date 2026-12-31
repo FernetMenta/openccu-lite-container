@@ -357,3 +357,29 @@ func TestOnReconnectStopsBeforeRun(t *testing.T) {
 	default:
 	}
 }
+
+// A failed attempt calls OnOpenFailed; when it ends the context the supervisor stops without waiting.
+func TestOnOpenFailedStops(t *testing.T) {
+	f := newFake()
+	f.openFn = func(context.Context) error { return errors.New("not found") }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	errc := make(chan error, 1)
+	go func() {
+		errc <- Run(ctx, Config{Link: filepath.Join(t.TempDir(), "raw-uart"), Transport: f, Clock: clock.NewFake(),
+			Log: logx.New(&lockedBuf{}, logx.Debug), Stats: stats.New(),
+			OnOpenFailed: func() { calls++; cancel() }})
+	}()
+	select {
+	case err := <-errc:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Run did not stop")
+	}
+	if calls != 1 || f.openCount() != 1 {
+		t.Errorf("calls %d, opens %d", calls, f.openCount())
+	}
+}

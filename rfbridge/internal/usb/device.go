@@ -18,6 +18,9 @@ type Bus interface {
 	ReadDescriptors(path string) ([]byte, error)
 	// Open opens the node read-write.
 	Open(path string) (Device, error)
+	// Number returns the host's bus and device number of the node, from its device number
+	// (0, 0 when unknown). The path inside a container need not match the host's.
+	Number(path string) (bus, dev int)
 }
 
 // Event is what Wait reports.

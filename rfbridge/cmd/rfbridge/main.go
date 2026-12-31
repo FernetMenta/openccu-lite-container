@@ -36,6 +36,9 @@ const (
 	defaultPort = 3008
 	// exitChainRestart is the exit status of the loop mode after a reconnect (EX_TEMPFAIL).
 	exitChainRestart = 75
+	// exitReplug is the exit status after the USB module came back as another device: the container
+	// has to be created again to reach the new node.
+	exitReplug = 76
 )
 
 const usageText = `usage: rfbridge (-U VID:PID | -E HOST[:PORT]) [options]
@@ -55,7 +58,8 @@ Connects one radio module to a pseudo terminal. Exactly one of -U and -E is requ
   -h                   this text
 
 SIGUSR1 makes the log one level more verbose, SIGUSR2 one level less. SIGTERM and SIGINT stop the
-bridge (exit status 0). Log lines go to stderr as "LEVEL message", without a timestamp.
+bridge (exit status 0). Exit status 75: the module came back after a loss (loop mode). Exit status 76: the
+USB module is present as another device (new bus or device number) than the node this process found. Log lines go to stderr as "LEVEL message", without a timestamp.
 `
 
 type options struct {
@@ -233,15 +237,26 @@ func run(args []string, stderr io.Writer) int {
 	pin := func() { prio.Pin(plan, prio.OS{}) }
 
 	var t bridge.Transport
+	var replug atomic.Bool
 	if o.usb != "" {
 		vid, pid := parseUSBID(o.usb)
 		log.Infof("rfbridge starting: usb %s, link %s, log level %s, leds %s", o.usb, o.link, o.level, ledText(o.leds))
-		t = usb.New(usb.Config{VID: vid, PID: pid, Detach: o.detach, LEDs: o.leds, Log: log, Stats: st, Pin: pin})
+		ut := usb.New(usb.Config{VID: vid, PID: pid, Detach: o.detach, LEDs: o.leds, Log: log, Stats: st, Pin: pin})
+		t = ut
 	} else {
 		log.Infof("rfbridge starting: eth %s:%d, link %s, log level %s, leds %s", o.ethHost, o.ethPort, o.link, o.level, ledText(o.leds))
 		t = eth.New(eth.Config{Host: o.ethHost, Port: o.ethPort, Log: log, Stats: st, Pin: pin, LEDs: o.leds})
 	}
 	bcfg := bridge.Config{Link: o.link, Transport: t, Log: log, Stats: st, StatsInterval: o.interval, Pin: pin}
+	if ut, ok := t.(*usb.Transport); ok {
+		bcfg.OnOpenFailed = func() {
+			if ut.Replugged() {
+				log.Warnf("radio module is back as another USB device: stopping with status %d so that the container is created again with the new node", exitReplug)
+				replug.Store(true)
+				cancel()
+			}
+		}
+	}
 	var srv *loop.Server
 	var restart atomic.Bool
 	if o.loopSock != "" {
@@ -268,6 +283,10 @@ func run(args []string, stderr io.Writer) int {
 	if err != nil {
 		log.Errorf("%v", err)
 		return 1
+	}
+	if replug.Load() {
+		log.Infof("rfbridge stopped for a new USB node")
+		return exitReplug
 	}
 	if restart.Load() {
 		log.Infof("rfbridge stopped for a chain restart")

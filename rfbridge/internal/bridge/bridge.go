@@ -54,6 +54,9 @@ type Config struct {
 	// step. The callback decides what follows (rfbridge's loop mode ends the process with a
 	// defined status); when it ends ctx the supervisor stops without running the transport.
 	OnReconnect func()
+	// OnOpenFailed, when set, is called after every failed attempt. When it ends ctx the
+	// supervisor stops (rfbridge ends the process when a USB module came back as another device).
+	OnOpenFailed func()
 }
 
 const pumpBuf = 4096
@@ -153,6 +156,9 @@ func superviseLoop(ctx context.Context, cfg Config, sink func([]byte)) {
 		if err := t.Open(ctx); err != nil {
 			if ctx.Err() != nil {
 				return
+			}
+			if cfg.OnOpenFailed != nil {
+				cfg.OnOpenFailed()
 			}
 			wait := cfg.Clock.NewTimer(t.RetryDelay())
 			select {

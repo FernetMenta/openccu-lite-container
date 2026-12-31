@@ -1,7 +1,7 @@
 # Examples
 Ready-to-use deployment files. Each one runs the container with the settings the [documentation](../README.md) recommends: user 1000, all capabilities dropped,
 named volumes for `/data` and `/log`, port 8080 published, classic RPC (2001, 2010, 9292) never published, and a restart policy
-(a restore or import ends the container on purpose, see [Restoring a backup](../restore-backup.md)).
+(a restore, import or USB re-plug ends the container on purpose, see [Restoring a backup](../restore-backup.md)).
 
 | File | For |
 | --- | --- |
@@ -21,7 +21,7 @@ the top of the `.kube` file.
   `OPENCCU_RADIO_MODE=shared` needs them.
 * `Network=openccu` puts the pod on a user-defined network. The default Podman network has no name resolution, see [Networking](../networking.md#bridge-network-step-by-step).
   An ioBroker on the same network reaches the CCU as `http://openccu:8080`.
-* Radio module: uncomment the `OPENCCU_RADIO` value, the `radio` volume mount and the `radio` volume (a `hostPath` of type `CharDevice`), and set `supplementalGroups` to the numeric group of the USB node. See [Radio module](../radio.md#usb-module).
+* Radio module: uncomment the `OPENCCU_RADIO` value, the `radio` volume mount and the `radio` volume (a `hostPath` of type `CharDevice` on `/dev/openccu-radio`), and set `supplementalGroups` to the numeric group of the udev rule. See [Radio module](../radio.md#usb-module).
 * Without systemd you can run `sudo podman kube play pod.yaml`. The pod then has no real-time limits.
 
 ## Rootless Podman, Quadlet `.container`
@@ -30,11 +30,11 @@ Copy the file to `~/.config/containers/systemd/openccu.container`, run `systemct
 * Open the web UI with the host's address or `http://127.0.0.1:8080`. With rootless Podman (pasta networking) `http://localhost:8080` may resolve to the IPv6 loopback address and get a connection reset.
 * Rootless Podman maps uid 1000 in the container to a subordinate uid on the host. Named volumes work as they are. For bind mounts see [Volumes](../volumes.md#the-user).
 * Real-time limits are `Ulimit=` lines in a `.container` unit. They fail if the hard limit of your user is below 10, see [Process priority](../priority.md).
-* Radio module: `AddDevice=` with the USB node, and `GroupAdd=keep-groups` with your user in the group of the node.
+* Radio module: `AddDevice=/dev/openccu-radio:/dev/bus/usb/099/001`, and `GroupAdd=keep-groups` with your user in the group of the udev rule.
 
 ## Docker Compose
 `docker compose up -d` starts it. The file uses a named network, so other services in the same file reach the CCU as `http://openccu:8080`.
 For a radio module uncomment `devices`, `group_add` and, for the shared mode, `ulimits`.
 
 ## After a USB re-plug
-The device number of the USB node changes at every re-plug. Change the node in the file and recreate the container (a plain restart keeps the old path). See [Radio module](../radio.md#after-a-re-plug-known-limitation).
+The container ends and the engine creates it again with the new node, see [Radio module](../radio.md#after-a-re-plug). That needs the restart policy of these files.

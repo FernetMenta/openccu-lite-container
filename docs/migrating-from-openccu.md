@@ -13,8 +13,8 @@ installation with an import of the old system's backup.
 3. Stop the old system, free the radio module, start the container with the module.
 ## Free the radio module
 One radio module serves one system. On the old host, stop OpenCCU, piVCCU or whatever uses the module, and make sure that no kernel driver
-holds the device. The bridge in the container does not detach a driver; if one holds the module, the container logs the name of the
-driver and retries.
+holds the device. The bridge in the container detaches a driver that holds the module (and logs it), but the driver binds again
+at every re-plug.
 The kernel modules of OpenCCU and piVCCU (`hb_rf_usb_2`, and `eq3_char_loop` behind it) and the serial driver `cp210x` bind the
 HB-RF-USB-2. Look at which driver has it, and unbind the interface:
 ```sh
@@ -26,14 +26,13 @@ To keep the driver away after a re-plug or a reboot, remove the module (`sudo mo
 (`blacklist hb_rf_usb_2` in a file in `/etc/modprobe.d/`). Do the same for `cp210x` only if no other device on the host needs it. A radio
 module on the GPIO pin header (RPI-RF-MOD without the USB board) is not supported. The HB-RF-ETH needs none of this: the container
 connects to it over the network, and the old system must stop using it (let only one system use the box).
-## Pass the device node
-The container needs the module's USB node, `/dev/bus/usb/<bus>/<device>`, and read and write access for its uid. Pass that one node and
-not `/dev`, and set `OPENCCU_RADIO=usb:10c4:8c07`:
+## Pass the device
+The container needs the module's USB node and read and write access for its uid. Install the udev rule from [USB module](radio.md#the-udev-rule)
+once, pass its symlink and set `OPENCCU_RADIO=usb:10c4:8c07`:
 ```sh
---device /dev/bus/usb/003/004 -e OPENCCU_RADIO=usb:10c4:8c07
+--device /dev/openccu-radio:/dev/bus/usb/099/001 -e OPENCCU_RADIO=usb:10c4:8c07
 ```
-The access rights come from a udev rule on the host, and the number changes when the module is plugged in again: see
-[USB module](radio.md#usb-module) for the rule, rootless Podman and the restart after a re-plug.
+The symlink follows the module when it is plugged in again; [After a re-plug](radio.md#after-a-re-plug) says how the container follows it.
 ## Import the backup
 Import the `.sbk` of the old system into an empty system, as in [Backup, restore and import](restore-backup.md#import-a-backup-of-an-openccu-raspberrymatic-or-ccu3).
 The container takes the paired devices, the keys, the radio identity, and the names, rooms and functions. Programs and system variables of

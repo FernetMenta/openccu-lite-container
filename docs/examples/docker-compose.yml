@@ -11,7 +11,7 @@ services:
   openccu:
     image: ghcr.io/fernetmenta/openccu-lite-container:3.0.3
     container_name: openccu
-    # A restore or import ends the container on purpose; the engine starts it again.
+    # A restore, import or USB re-plug ends the container on purpose; the engine starts it again (always or unless-stopped).
     restart: always
     user: "1000:1000"
     cap_drop:
@@ -33,9 +33,9 @@ services:
       - openccu-data:/data
       - openccu-log:/log
     # devices:
-    #   - /dev/bus/usb/003/004:/dev/bus/usb/003/004   # same path inside as on the host
+    #   - /dev/openccu-radio:/dev/bus/usb/099/001   # the udev symlink of docs/radio.md
     # group_add:
-    #   - "46"          # numeric gid of the group of the USB node, for example plugdev
+    #   - "46"          # numeric gid of the group of the udev rule, for example plugdev
     # ulimits:
     #   rtprio: 10
     #   nice:

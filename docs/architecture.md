@@ -104,8 +104,8 @@ files: the `rc.d/hmm` entry (its `info` gives name and version), the add-on's ma
 lighttpd rule. The list marks it running from its s6 service. So the Manager has its tab, name, icon, pin and session hand-over as
 on an appliance. It is read-only: the add-on manager's routes answer 501, and its page and the catalogue are not offered.
 ## Radio module
-`OPENCCU_RADIO` selects the module: `none`, `usb:VID:PID` (HB-RF-USB-2) or `eth:HOST[:PORT]` (HB-RF-ETH). The bridge never detaches a
-kernel driver from a USB module that another driver holds. It has no HTTP API and opens no listening socket. HMIPServer waits for the
+`OPENCCU_RADIO` selects the module: `none`, `usb:VID:PID` (HB-RF-USB-2) or `eth:HOST[:PORT]` (HB-RF-ETH). For a USB module the bridge detaches a
+kernel driver that holds the interface. It has no HTTP API and opens no listening socket. HMIPServer waits for the
 PTY at start.
 With `OPENCCU_RADIO_MODE=shared` one module serves BidCos-RF and HmIP. `rfbridge` serves the PTY and a loop socket, `multimacd` (patched to use the socket
 instead of the kernel module `eq3_char_loop`) offers a link per protocol, `rfd` takes the BidCos-RF link and HMIPServer the HmIP link. The mode needs

@@ -1,8 +1,8 @@
 #!/command/with-contenv sh
 # shellcheck shell=sh
 # The radio bridge (rfbridge: HB-RF-USB-2 or HB-RF-ETH to the PTY /run/openccu/raw-uart). occulited's service list (patch 0003)
-# names this service radio-bridge. OPENCCU_RADIO=none (the default) keeps the service down. rfbridge never detaches a kernel
-# driver from a USB module (no --usb-detach).
+# names this service radio-bridge. OPENCCU_RADIO=none (the default) keeps the service down. For a USB module rfbridge detaches
+# a kernel driver that holds the interface (--usb-detach, for example piVCCU's hb_rf_usb_2 on the host) and logs it.
 here=/usr/libexec/openccu-container
 # shellcheck source=lib.sh
 . "$here/lib.sh"
@@ -19,5 +19,6 @@ set -- --raw-uart=/run/openccu/raw-uart --log-level "$(log_level_for bridge)" \
 [ -z "${OPENCCU_RADIO_NICE:-}" ] || set -- "$@" --nice "$OPENCCU_RADIO_NICE"
 # shared mode: multimacd's loop master socket and the links of its two slaves (prepare.sh checked the settings)
 [ "${OPENCCU_RADIO_MODE:-hmip}" != shared ] || set -- "$@" --loop-socket=/run/openccu/mmd.sock --loop-links=/run/openccu
+case $spec in usb:*) set -- "$@" --usb-detach ;; esac
 # shellcheck disable=SC2046  # radio_args prints "-U vid:pid" or "-E host:port"
 exec "$here/rfbridge" $(radio_args "$spec") "$@"

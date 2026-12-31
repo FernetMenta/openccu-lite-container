@@ -111,6 +111,10 @@ func (b *fakeBus) Open(path string) (Device, error) {
 	return d, nil
 }
 
+func (b *fakeBus) Number(path string) (bus, dev int) {
+	fmt.Sscanf(path, "/dev/bus/usb/%d/%d", &bus, &dev)
+	return
+}
 func (b *fakeBus) last() *fakeDev {
 	b.mu.Lock()
 	defer b.mu.Unlock()

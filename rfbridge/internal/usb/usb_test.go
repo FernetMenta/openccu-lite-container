@@ -9,7 +9,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -959,5 +962,70 @@ func TestNameAndRetryDelay(t *testing.T) {
 	e := newEnv(t, "")
 	if e.tr.Name() != "usb 10c4:8c07" || e.tr.RetryDelay() != 2*time.Second {
 		t.Errorf("%s %v", e.tr.Name(), e.tr.RetryDelay())
+	}
+}
+
+// sysDev writes one entry of a fake /sys/bus/usb/devices.
+func sysDev(t *testing.T, root, name string, vid, pid string, bus, dev int) {
+	t.Helper()
+	d := filepath.Join(root, name)
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{"idVendor": vid, "idProduct": pid, "busnum": strconv.Itoa(bus), "devnum": strconv.Itoa(dev)} {
+		if err := os.WriteFile(filepath.Join(d, k), []byte(v+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestReplugged(t *testing.T) {
+	root := t.TempDir()
+	e := newEnv(t, "")
+	e.tr.cfg.Sys = root
+	sysDev(t, root, "1-1", "10c4", "8c07", 1, 5) // the board, as boardPath
+	sysDev(t, root, "usb1", "1d6b", "0002", 1, 1)
+	if e.tr.Replugged() {
+		t.Fatal("true before any node was opened")
+	}
+	if err := e.open(); err != nil {
+		t.Fatal(err)
+	}
+	if e.tr.node != [2]int{1, 5} {
+		t.Fatalf("node %v", e.tr.node)
+	}
+	if e.tr.Replugged() {
+		t.Error("the same node is still there")
+	}
+	os.RemoveAll(filepath.Join(root, "1-1"))
+	if e.tr.Replugged() {
+		t.Error("the module is gone, not back")
+	}
+	sysDev(t, root, "1-2", "10c4", "8c07", 1, 6)
+	if e.tr.Replugged() {
+		t.Error("true at the first sight, udev may not be done")
+	}
+	if !e.tr.Replugged() {
+		t.Error("false at the second sight of the new node")
+	}
+	// The old node returns (a USB error, no re-enumeration): not a re-plug.
+	sysDev(t, root, "1-1", "10c4", "8c07", 1, 5)
+	if e.tr.Replugged() {
+		t.Error("true although the old node is back")
+	}
+}
+
+func TestRepluggedKnowsAnUnopenableNode(t *testing.T) {
+	root := t.TempDir()
+	e := newEnv(t, "")
+	e.tr.cfg.Sys = root
+	e.bus.openErr[boardPath] = fmt.Errorf("open: %w", syscall.EACCES)
+	sysDev(t, root, "1-2", "10c4", "8c07", 1, 6)
+	if err := e.openNoReset(); err == nil {
+		t.Fatal("open succeeded")
+	}
+	e.tr.Replugged()
+	if !e.tr.Replugged() {
+		t.Error("a node that matched but did not open is not remembered")
 	}
 }

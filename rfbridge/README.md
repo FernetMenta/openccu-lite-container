@@ -77,6 +77,9 @@ first failure, again when the reason changes, and then at most every 30 s. A ker
 makes the attempt fail with its name, unless `--usb-detach` is given (then it is detached and attached again at exit).
 Each open resets the module (50 ms assert, 50 ms wait) on a CP2102N; a CP2102 gets the UART setup only. A lost
 device (unplug, stall, transfer error) ends the session and the supervisor reopens it. Bytes go out in chunks of 11.
+After every failed attempt the bridge also reads `/sys/bus/usb/devices` (the host's list, also visible in a container). When the module is there
+under another bus and device number than the node it last matched, seen twice in a row (2 s apart), it stops with status 76 (a container
+cannot open that node and has to be created again). The number of the node comes from its device number, not from its path.
 
 ## rfmeasure
 ```

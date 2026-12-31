@@ -8,6 +8,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -48,6 +52,7 @@ type Config struct {
 	Detach   bool            // --usb-detach (S-06)
 	LEDs     string          // "on", "off" or "" (nothing written)
 	Bus      Bus             // default: the usbfs below /dev/bus/usb
+	Sys      string          // the host's USB device list for Replugged, default /sys/bus/usb/devices
 	Clock    clock.Clock     // default: the system clock
 	Log      *logx.Logger    // required
 	Stats    *stats.Counters // required
@@ -90,6 +95,8 @@ type Transport struct {
 	up bool
 
 	latch     LatchForm // form of the latch write that worked, 0 until known (U-28)
+	node      [2]int    // bus and device number of the last opened node, 0 until one was opened
+	pending   [2]int    // a different node seen by the last Replugged call
 	lastFail  string
 	lastFailT time.Time
 }
@@ -155,6 +162,7 @@ func (t *Transport) find() (*session, error) {
 			continue
 		}
 		matches++
+		t.node[0], t.node[1] = bus.Number(p)
 		info, err := ParseInfo(raw)
 		if err != nil {
 			descErr = fmt.Errorf("%s: %w", p, err)
@@ -176,6 +184,52 @@ func (t *Transport) find() (*session, error) {
 		return nil, fmt.Errorf("%w (%v)", ErrNotFound, readErr)
 	}
 	return nil, fmt.Errorf("%w (no device with this id among %d nodes)", ErrNotFound, len(paths))
+}
+
+// Replugged reports that the module is back under another bus and device number than the node
+// last opened, seen by two calls in a row (so udev has set mode and symlink by then). A container
+// cannot open that node, the container has to be created again. It reads the host's sysfs.
+func (t *Transport) Replugged() bool {
+	if t.node == ([2]int{}) {
+		return false
+	}
+	root := t.cfg.Sys
+	if root == "" {
+		root = "/sys/bus/usb/devices"
+	}
+	var found [2]int
+	dirs, _ := filepath.Glob(filepath.Join(root, "*", "idVendor"))
+	for _, v := range dirs {
+		d := filepath.Dir(v)
+		if sysfsHex(v) != t.cfg.VID || sysfsHex(filepath.Join(d, "idProduct")) != t.cfg.PID {
+			continue
+		}
+		n := [2]int{sysfsInt(filepath.Join(d, "busnum")), sysfsInt(filepath.Join(d, "devnum"))}
+		if n == t.node {
+			t.pending = [2]int{}
+			return false
+		}
+		found = n
+	}
+	if found == ([2]int{}) {
+		t.pending = [2]int{}
+		return false
+	}
+	seen := found == t.pending
+	t.pending = found
+	return seen
+}
+
+func sysfsInt(path string) int {
+	b, _ := os.ReadFile(path)
+	n, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	return n
+}
+
+func sysfsHex(path string) uint16 {
+	b, _ := os.ReadFile(path)
+	n, _ := strconv.ParseUint(strings.TrimSpace(string(b)), 16, 16)
+	return uint16(n)
 }
 
 // ctl makes one control transfer and stops early when ctx has ended.

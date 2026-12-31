@@ -30,10 +30,10 @@ Volume=openccu-log:/log
 Environment=TZ=Europe/Berlin
 # Radio module. Without one, leave "none".
 Environment=OPENCCU_RADIO=none
-# HB-RF-USB-2: find the node with lsusb -d 10c4:8c07, then use these three lines instead.
-# The host user must be in the group of the node (docs/radio.md). The node changes after a re-plug.
+# HB-RF-USB-2: install the udev rule of docs/radio.md, then use these three lines instead.
+# The host user must be in the group of the rule. After a re-plug the container ends and systemd creates it again with the new node.
 #Environment=OPENCCU_RADIO=usb:10c4:8c07
-#AddDevice=/dev/bus/usb/003/004
+#AddDevice=/dev/openccu-radio:/dev/bus/usb/099/001
 #GroupAdd=keep-groups
 # Option: BidCos-RF and HmIP on one module. Needs a real-time limit, see docs/priority.md.
 #Environment=OPENCCU_RADIO_MODE=shared
@@ -41,8 +41,9 @@ Environment=OPENCCU_RADIO=none
 #Ulimit=nice=40:40
 
 [Service]
-# A restore or import ends the container on purpose; systemd starts it again.
+# A restore, import or USB re-plug ends the container on purpose; systemd starts it again.
 Restart=always
+RestartSec=5
 TimeoutStartSec=300
 
 [Install]
