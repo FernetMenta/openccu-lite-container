@@ -10,7 +10,7 @@ named volumes for `/data` and `/log`, port 8080 published, classic RPC (2001, 20
 | [`docker-compose.yml`](docker-compose.yml) | Docker Compose, or Podman with a compose provider |
 
 All files start without a radio module (`OPENCCU_RADIO=none`). The lines for a module are commented out and explained in the file.
-Every file uses `ghcr.io/fernetmenta/openccu-lite-container:3.0.3`. Change the tag to the release you want. The first log line of the container names the tag.
+Every file uses `ghcr.io/fernetmenta/openccu-lite-container:3.1.0`. Change the tag to the release you want; the immutable `<version>-r<n>` tag pins one exact build ([image tags](../upgrading.md#the-image-tags)). The first log line of the container names the tag.
 
 ## Rootful Podman, Quadlet `.kube` and pod YAML
 Copy both files to `/etc/containers/systemd/` (the pod YAML as `openccu-pod.yaml`), create the network once, then start the unit. The commands are at

@@ -9,9 +9,10 @@
 
 services:
   openccu:
-    image: ghcr.io/fernetmenta/openccu-lite-container:3.0.3
+    image: ghcr.io/fernetmenta/openccu-lite-container:3.1.0
     container_name: openccu
-    # A restore, import or USB re-plug ends the container on purpose; the engine starts it again (always or unless-stopped).
+    # A restore, import or USB re-plug ends the container on purpose; the engine starts it again
+    # (always or unless-stopped).
     restart: always
     user: "1000:1000"
     cap_drop:

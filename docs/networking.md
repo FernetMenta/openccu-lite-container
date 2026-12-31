@@ -46,21 +46,6 @@ What the proxy has to do:
 * Forward to `http://<container>:8080`, with WebSocket upgrade enabled. The web UI keeps a long-lived event stream.
 * Not limit the size of request bodies and not time out slow uploads. A backup upload (restore or import) can be several gigabytes.
 * Forward `X-Forwarded-For` as usual. The container ignores a forged one.
-Example for nginx:
-```nginx
-location / {
-    proxy_pass http://openccu:8080;
-    proxy_http_version 1.1;
-    proxy_set_header Upgrade $http_upgrade;
-    proxy_set_header Connection $connection_upgrade;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    client_max_body_size 0;
-    proxy_read_timeout 1h;
-    proxy_request_buffering off;
-}
-```
-(`$connection_upgrade` comes from a `map` of `$http_upgrade`, as in the nginx documentation for WebSocket.)
 What works behind the proxy:
 * The web UI, the login with a password, API tokens, the Homematic Manager at `/addons/hmm/` and client registration.
 * `hm-rpc` through the proxy: use the proxy's host name, port 443 and "Use https" on.

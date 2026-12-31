@@ -11,14 +11,14 @@ With Compose: `docker compose pull && docker compose up -d`. With a Quadlet unit
 ## The image tags
 | Tag | Meaning |
 | --- | --- |
-| `<openccu-lite version>-r<n>`, for example `3.0.3-r2` | One build. Never changes |
-| `<openccu-lite version>`, for example `3.0.3` | The newest build of that openccu-lite version |
+| `<openccu-lite version>-r<n>`, for example `3.1.0-r2` | One build. Never changes |
+| `<openccu-lite version>`, for example `3.1.0` | The newest build of that openccu-lite version |
 | `latest` | The newest release |
 `-r<n>` rises when the same openccu-lite version is built again, for example when a newer Debian base image is available (a weekly job
 checks) or when this repository changed. Use the immutable tag in your unit or Compose file to decide yourself when to move, or
 `<version>` to follow the fixes of one version. The first line of the container log names the tag and the versions of the parts:
 ```
-openccu-lite-container 3.0.3-r1 (openccu-lite 3.0.3, OpenCCU-Base 3.89.16)
+openccu-lite-container 3.1.0-r1 (openccu-lite 3.1.0, OpenCCU-Base 3.89.16)
 ```
 ## What is kept and what is not
 | Kept | Replaced |

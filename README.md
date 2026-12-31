@@ -34,7 +34,7 @@ podman run -d --name openccu --user 1000:1000 --cap-drop=ALL --security-opt no-n
   -v openccu-data:/data -v openccu-log:/log \
   -e OPENCCU_RADIO=eth:192.168.1.50 \
   -p 8080:8080 \
-  ghcr.io/fernetmenta/openccu-lite-container:3.0.3
+  ghcr.io/fernetmenta/openccu-lite-container:3.1.0
 ```
 Then open `http://<host>:8080`. The web UI asks for the first administrator on the first visit.
 * Use a USB module instead with `--device /dev/openccu-radio:/dev/bus/usb/099/001 -e OPENCCU_RADIO=usb:10c4:8c07`, and install the udev rule that creates
@@ -44,7 +44,7 @@ Then open `http://<host>:8080`. The web UI asks for the first administrator on t
 * A named volume at `/data` is writable by any uid. A bind mount must belong to the container uid ([Volumes](docs/volumes.md)).
 * `--restart=always` (Quadlet: `Restart=always`) is needed: a restore or an import ends with a restart, which is the container exiting.
 * The first line of the container log names the image tag and the versions of the parts:
-  `openccu-lite-container 3.0.3-r1 (openccu-lite 3.0.3, OpenCCU-Base 3.89.16)`.
+  `openccu-lite-container 3.1.0-r1 (openccu-lite 3.1.0, OpenCCU-Base 3.89.16)`.
 Ready-to-use files for Quadlet (rootful and rootless), `podman kube play` and Compose are in [docs/examples/](docs/examples/README.md).
 ## Configuration
 All settings are environment variables. The container works without any of them: HTTP port 8080, no radio, login on, classic RPC on.

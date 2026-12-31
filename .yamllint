@@ -5,3 +5,5 @@ rules:
   truthy:
     check-keys: false
   document-start: disable
+  # the examples keep optional settings as commented-out YAML at the indentation they would have
+  comments-indentation: disable

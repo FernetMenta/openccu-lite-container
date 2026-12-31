@@ -37,7 +37,7 @@ metadata:
     app: openccu
 spec:
   hostname: openccu
-  restartPolicy: Never # systemd restarts the unit
+  restartPolicy: Never  # systemd restarts the unit
   securityContext:
     runAsUser: 1000
     runAsGroup: 1000
@@ -46,7 +46,7 @@ spec:
   terminationGracePeriodSeconds: 30
   containers:
     - name: openccu
-      image: ghcr.io/fernetmenta/openccu-lite-container:3.0.3
+      image: ghcr.io/fernetmenta/openccu-lite-container:3.1.0
       imagePullPolicy: IfNotPresent
       securityContext:
         allowPrivilegeEscalation: false

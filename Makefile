@@ -64,7 +64,7 @@ lint:
 	@if command -v shellcheck >/dev/null; then shellcheck -x -P SCRIPTDIR build/scripts/*.sh build/lib/*.sh tests/*.sh; else echo "shellcheck not installed, skipped"; fi
 	@if command -v shellcheck >/dev/null; then shellcheck -x -P SCRIPTDIR -e SC1091 -s sh image/usr/libexec/openccu-container/*.sh image/etc/s6-overlay/s6-rc.d/*/run image/etc/s6-overlay/s6-rc.d/*/data/check image/etc/s6-overlay/s6-rc.d/hmipserver/finish; else echo "shellcheck not installed, skipped"; fi
 	@if command -v hadolint >/dev/null; then hadolint Dockerfile; else echo "hadolint not installed, skipped"; fi
-	@if command -v yamllint >/dev/null; then yamllint -s .github; else echo "yamllint not installed, skipped"; fi
+	@if command -v yamllint >/dev/null; then yamllint -s .github docs/examples; else echo "yamllint not installed, skipped"; fi
 	@if command -v actionlint >/dev/null; then actionlint; else echo "actionlint not installed, skipped"; fi
 # The same checks as `lint`, in containers (no host install). shellcheck 0.9.0 is the version of Ubuntu 24.04 (CI), hadolint and
 # actionlint are the pins of .github/workflows/build-publish.yml, yamllint is Debian trixie's.
@@ -73,7 +73,7 @@ lint-container:
 	$(LINT_RUN) docker.io/koalaman/shellcheck:v0.9.0 -x -P SCRIPTDIR build/scripts/*.sh build/lib/*.sh tests/*.sh
 	$(LINT_RUN) docker.io/koalaman/shellcheck:v0.9.0 -x -P SCRIPTDIR -e SC1091 -s sh image/usr/libexec/openccu-container/*.sh image/etc/s6-overlay/s6-rc.d/*/run image/etc/s6-overlay/s6-rc.d/*/data/check image/etc/s6-overlay/s6-rc.d/hmipserver/finish
 	$(LINT_RUN) ghcr.io/hadolint/hadolint:v2.18.0 hadolint Dockerfile
-	$(LINT_RUN) docker.io/library/debian:trixie-slim sh -c 'apt-get update -qq >/dev/null && apt-get install -y -qq yamllint >/dev/null 2>&1 && yamllint -s .github'
+	$(LINT_RUN) docker.io/library/debian:trixie-slim sh -c 'apt-get update -qq >/dev/null && apt-get install -y -qq yamllint >/dev/null 2>&1 && yamllint -s .github docs/examples'
 	$(LINT_RUN) docker.io/rhysd/actionlint:1.7.7
 www-manifest:
 	build/scripts/www-manifest.sh
