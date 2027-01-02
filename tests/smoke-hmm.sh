@@ -310,7 +310,7 @@ run_auth_switch() {
     if [[ $out == *'"role":"admin"'* && $out == *'"auth_off":true'* ]]; then ok "d: back to off: the UI state without credentials is the administrator"; else bad "d: state: ${out:0:200}"; fi
     wait_for 60 hmm_up "$c" || bad "d: the Manager did not start"
     : >"$jar"; curl -s -m 10 -c "$jar" -o /dev/null "http://127.0.0.1:$p/api/auth/v1/state" || true
-    if wait_for 60 sw_ws_ok; then ok "d: back to off: the Manager's calls succeed again"; else bad "d: the Manager's calls: $(ws "$c" "$(cookies "$jar")" "$CALLS" | head -c 600)"; fi
+    if wait_for 60 hmm_up "$c" && wait_for 90 sw_ws_ok; then ok "d: back to off: the Manager's calls succeed again"; else bad "d: the Manager's calls: $(ws "$c" "$(cookies "$jar")" "$CALLS" | head -c 600)"; fi
     tok=$(in_c "$c" '/usr/bin/occulited token list' || true)
     if grep -qE '^hmm	olt_' <<<"$tok" && grep -q '^t1	' <<<"$tok" && [[ $(logs_of "$c") != *"the Manager uses the local token"* ]]; then ok "d: the account's tokens are kept; with an account the Manager gets a real token even with the login off"; else bad "d: token list: $tok"; fi
     out=$(sw_lite -H 'X-Occulite-Request: 1' -H 'Sec-Fetch-Site: same-origin')

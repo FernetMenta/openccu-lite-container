@@ -48,6 +48,9 @@ if ! /usr/bin/occulited radio prep hmipserver >/dev/null 2>&1; then
     exit 1
 fi
 rm -f "$flag"
+# hmipserver checks the session of a group command with http://<regaIp>/api/homematic.cgi, port 80 by default; here the web port is
+# OPENCCU_HTTP_PORT (the uid cannot bind 80). `radio prep` writes the file again at every start.
+grep -q '^regaIp=' /var/etc/HMServer.conf || echo "regaIp=127.0.0.1:${OPENCCU_HTTP_PORT:-8080}" >>/var/etc/HMServer.conf
 JAVA_HOME=/opt/java/
 LD_PRELOAD=/usr/lib/openccu-lite/libbindlo.so
 BINDLO_PORTS=39292

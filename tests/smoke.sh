@@ -126,6 +126,10 @@ run_case() { # uid
     # shellcheck disable=SC2329  # runs through wait_for
     hmip_up() { body_has -b "$jar" "http://127.0.0.1:$p/api/system/v1/radio" '"occulited_VirtualDevices"'; }
     if wait_for 90 hmip_up; then ok "hmipserver (HMServer.jar) runs, VirtualDevices has a subscriber"; else bad "hmipserver did not come up"; fi
+    # heating groups: occulited asks hmipserver, which checks the session on the web port (regaIp in /var/etc/HMServer.conf)
+    # shellcheck disable=SC2329  # runs through wait_for
+    groups_ok() { [[ $(curl -s -m 10 -o /dev/null -w '%{http_code}' -b "$jar" "http://127.0.0.1:$p/api/system/v1/groups") == 200 ]]; }
+    if wait_for 60 groups_ok; then ok "GET groups answers 200 (hmipserver accepts occulited's session on the web port)"; else bad "GET groups: $(curl -s -m 10 -b "$jar" "http://127.0.0.1:$p/api/system/v1/groups" | head -c 200)"; fi
     # logging: /log is writable by this uid, one directory per service with a timestamped current file, the same lines on the container output
     for s in occulited lighttpd hmipserver radio-bridge hmm; do
         if wait_for 30 in_container "$c" "test -s /log/$s/current"; then
