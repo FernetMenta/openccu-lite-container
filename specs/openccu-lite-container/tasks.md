@@ -27,10 +27,9 @@ Requirement references are to `requirements.md`.
     image `3.1.0-rc.0-dev-r3`): two re-plugs recovered by themselves in about 40 s, the bridge detaches `hb_rf_usb_2` unprivileged, the rootful
     Quadlet `.kube` works (leftover of Task 9). Evidence: [evidence/replug-test-2026-12-31.md](evidence/replug-test-2026-12-31.md).
   - Remaining:
-    - Next window: the rc.2 test with the real board (external radio backend, probe, shared and HmIP-only mode, doorbell, re-plug, Task 21 on HMIPServer):
-      [notes/rc2-hardware-test-plan.md](notes/rc2-hardware-test-plan.md), image `3.1.0-rc.2-dev-r3`.
-    - Next window with the radio: HMIPServer has `MALLOC_ARENA_MAX=2` and no jemalloc (Task 21). Later, after the migration: HMIPServer's RSS
-      over a few days with and without jemalloc.
+    - Done 2027-01-02: the rc.2 test with the real board passed ([evidence/rc2-test-2027-01-02.md](evidence/rc2-test-2027-01-02.md)); findings there
+      (false rfd serial warning of the import check, Manager blank page once, one failed first switch in HmIP-only mode).
+    - Later, after the migration: HMIPServer's RSS over a few days with and without jemalloc (Task 21).
     - 24 h soak with the switch automated (user, 2027-01-01): [notes/handover-soak-switch.md](notes/handover-soak-switch.md). The Pi is
       production: the soak waits until openccu-lite 3.1.0 is released; only the preparation (scripts, test on nuc8) happens before.
     - Manager device pictures: it fetches them from port 80, lighttpd listens on 8080 (evidence/replug-test-2026-12-31.md).
