@@ -1,6 +1,6 @@
-# Handover for the next session (state of 2026-12-31)
+# Handover for the next session (state of 2027-01-02)
 
-Read this first, then `tasks.md` (open tasks and the working rules), `tasks-done.md` (closed tasks with their records and user decisions) and `requirements.md`.
+Start with `notes/handover-soak-switch.md` (remaining work, in order). Then read this, then `tasks.md` (open tasks and the working rules), `tasks-done.md` (closed tasks with their records and user decisions) and `requirements.md`.
 
 ## Repository
 * `main` (code and user docs, pushed to github.com/FernetMenta/openccu-lite-container) and `specs` (these notes, worktree at
