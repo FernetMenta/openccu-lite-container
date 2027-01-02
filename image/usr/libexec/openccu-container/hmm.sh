@@ -81,5 +81,5 @@ fi
 export HOME XDG_CACHE_HOME XDG_CONFIG_HOME TMPDIR HMM_PORT HMM_LOG_LEVEL HMM_TOKEN
 # the package's memory flags (none switches WebAssembly off, which node's fetch needs)
 exec nice -n 10 /opt/hmm/bin/node --max-semi-space-size=1 --optimize-for-size /opt/hmm/app/dist/cli.js \
-    --local --ccu 127.0.0.1 --base /addons/hmm --host 127.0.0.1 --no-issue-cookie \
+    --local --ccu "127.0.0.1:$port" --base /addons/hmm --host 127.0.0.1 --no-issue-cookie \
     --auth-mode occulite --occulite-url "$url" --data-dir "$state"

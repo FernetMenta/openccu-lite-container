@@ -163,6 +163,9 @@ run_login() { # uid
     out=$(in_c "$c" 'awk '"'"'$4=="0A" { print $2 }'"'"' /proc/net/tcp /proc/net/tcp6 | grep -i ":1F9A$"' || true)
     if [[ $out == 0100007F:1F9A ]]; then ok "port 8090 listens on the loopback only"; else bad "port 8090 sockets: $out"; fi
     if in_c "$c" 'test -s /data/hmm/config.json && test "$(stat -c %u /data/hmm)" = "$(id -u)"'; then ok "the profile is /data/hmm/config.json, owned by uid $uid"; else bad "no profile on /data"; fi
+    # device pictures: the Manager fetches them from its CCU address, which must be the web port (lighttpd serves /config/img there)
+    curl -s -m 20 -b "$jar" -D "$work/ih" -o /dev/null "http://127.0.0.1:$p/addons/hmm/images/HM-RC-8" || true
+    if grep -qi '^x-hmm-image-source: ccu' "$work/ih" && ! logs_of "$c" | grep -q 'fetch failed'; then ok "the Manager fetches a device picture from the system (source ccu, no fetch failed in the log)"; else bad "device picture: $(head -1 "$work/ih")"; fi
     # the token: minted at start, from 127.0.0.1, rpc:admin; the file is the uid's alone; never logged
     out=$(in_c "$c" '/usr/bin/occulited token list' || true)
     if grep -qE '^hmm	olt_[0-9a-f]+	meta:read rpc:admin	.*from 127\.0\.0\.1/32' <<<"$out"; then ok "token hmm (meta:read rpc:admin, from 127.0.0.1) exists"; else bad "token list: $out"; fi
