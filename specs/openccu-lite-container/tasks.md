@@ -29,11 +29,12 @@ Requirement references are to `requirements.md`.
   - Remaining:
     - Next window with the radio: HMIPServer has `MALLOC_ARENA_MAX=2` and no jemalloc (Task 21). Later, after the migration: HMIPServer's RSS
       over a few days with and without jemalloc.
+    - 24 h soak with the switch automated (user, 2027-01-01): [notes/handover-soak-switch.md](notes/handover-soak-switch.md). Needs the rc.2 image first.
     - Manager device pictures: it fetches them from port 80, lighttpd listens on 8080 (evidence/replug-test-2026-12-31.md).
     - Cosmetic "Via HB-RF-ETH@bmcond" on the Interfaces page (patch 0009; may go with the PR #3 rework in Task 25).
     - ioBroker findings: no pairing code in the `hm-rpc` dialog, the `groups` session warning, the Manager 503 gap at start.
     - ioBroker with BidCos-RF (skipped by the user in the 2026-12-31 round).
-    - Deferred by the user: device firmware update (see Task 23), 24 h soak, the flapping check.
+    - Deferred by the user: device firmware update (see Task 23), the flapping check.
   - Decisions that still apply: production only in agreed windows, each phase approved, old system always restored (2026-12-28); udev rule stays installed (2026-12-31).
     Start without the board (user, 2026-12-31): accepted as it is and documented (docs/radio.md): a container set up for a USB module does not
     start without it; no placeholder or bridge change (investigation: `.agents/tasks/start-without-board/report.md`).

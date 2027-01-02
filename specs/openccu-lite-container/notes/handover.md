@@ -21,7 +21,8 @@ hardware test (`evidence/replug-test-2026-12-31.md`; the udev rule `/etc/udev/ru
    analysis: `.agents/tasks/pr3-external-radio/report.md` (not versioned). Then shrink patches 0009 and 0015 when it is released (Task 25).
 2. Open findings from today (Task 7 in tasks.md): Manager device pictures (fetched from port 80), no pairing code in the hm-rpc dialog, the
    `groups` session warning, the Manager 503 start gap; HMIPServer's MALLOC_ARENA_MAX in a window with the radio.
-3. First release when openccu-lite 3.1.0 is out (Task 26).
+3. 24 h soak with an automated switch of the `hm-rpc` instances: `notes/handover-soak-switch.md` (after the rc.2 rebase).
+4. First release when openccu-lite 3.1.0 is out (Task 26).
 ## Open, smaller
 * Task 23 copro firmware update through the container (read-only test was positive); offer the two multimacd patches upstream once proven;
   rfd default log level (5, the appliance's).
