@@ -61,9 +61,9 @@ start_case() { # name, uid, extra run args... -> starts the container, sets $c, 
         -p 127.0.0.1::8080 "$@" "$IMAGE" >/dev/null
 }
 # listeners CONTAINER -> sorted ports that listen on another address than the loopback
-listeners() {
+listeners() { # ports listening beyond loopback (127.0.0.1, ::1 and the IPv4-mapped ::ffff:127.0.0.1 of java's sockets)
     local hex
-    for hex in $("$E" exec "$1" sh -c 'awk '"'"'$4=="0A" && $2 !~ /^0100007F:/ && $2 !~ /^0*1000000:/ { print substr($2, index($2, ":") + 1) }'"'"' /proc/net/tcp /proc/net/tcp6'); do
+    for hex in $("$E" exec "$1" sh -c 'awk '"'"'$4=="0A" && $2 !~ /^0100007F:/ && $2 !~ /^0*1000000:/ && $2 !~ /^0000000000000000FFFF00000100007F:/ { print substr($2, index($2, ":") + 1) }'"'"' /proc/net/tcp /proc/net/tcp6'); do
         printf '%d\n' "0x$hex"
     done | sort -nu | tr '\n' ' ' | sed 's/ $//'
 }
