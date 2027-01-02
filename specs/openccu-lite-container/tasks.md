@@ -28,7 +28,7 @@ Requirement references are to `requirements.md`.
     Quadlet `.kube` works (leftover of Task 9). Evidence: [evidence/replug-test-2026-12-31.md](evidence/replug-test-2026-12-31.md).
   - Remaining:
     - Next window: the rc.2 test with the real board (external radio backend, probe, shared and HmIP-only mode, doorbell, re-plug, Task 21 on HMIPServer):
-      [notes/rc2-hardware-test-plan.md](notes/rc2-hardware-test-plan.md), image `3.1.0-rc.2-dev-r2`.
+      [notes/rc2-hardware-test-plan.md](notes/rc2-hardware-test-plan.md), image `3.1.0-rc.2-dev-r3`.
     - Next window with the radio: HMIPServer has `MALLOC_ARENA_MAX=2` and no jemalloc (Task 21). Later, after the migration: HMIPServer's RSS
       over a few days with and without jemalloc.
     - 24 h soak with the switch automated (user, 2027-01-01): [notes/handover-soak-switch.md](notes/handover-soak-switch.md). The Pi is
