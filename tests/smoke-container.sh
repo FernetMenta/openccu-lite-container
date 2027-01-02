@@ -176,7 +176,12 @@ run_main() {
     if [[ $out == 422 ]] && grep -q not_openccu_lite "$work/body"; then ok "synthetic .sbk: restore/apply refuses it (imported, not restored)"; else bad "synthetic apply: $out"; fi
     r0=$(restarts "$c")
     in_c "$c" 'touch /run/stale-marker /var/stale-marker'
-    out=$(api POST /system/v1/restore/import-devices -H 'Content-Type: application/json' -d "{\"file\":\"$f\",\"confirm\":true}")
+    # the import asks every interface first; right after the restart HMServer (VirtualDevices) may not answer yet ("try again in a moment")
+    for _ in $(seq 1 45); do
+        out=$(api POST /system/v1/restore/import-devices -H 'Content-Type: application/json' -d "{\"file\":\"$f\",\"confirm\":true}")
+        [[ $out == *"try again in a moment"* ]] || break
+        sleep 2
+    done
     if [[ $out == *'"ok":true'* || $out == *'"rebooting":true'* ]]; then ok "synthetic .sbk: import-devices accepted"; else bad "import-devices: ${out:0:300}"; fi
     if wait_for 120 restarted; then ok "the container restarted after the import"; else bad "no restart after the import"; fi
     p=$(host_port "$c")
