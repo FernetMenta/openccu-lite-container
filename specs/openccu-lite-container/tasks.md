@@ -29,7 +29,8 @@ Requirement references are to `requirements.md`.
   - Remaining:
     - Next window with the radio: HMIPServer has `MALLOC_ARENA_MAX=2` and no jemalloc (Task 21). Later, after the migration: HMIPServer's RSS
       over a few days with and without jemalloc.
-    - 24 h soak with the switch automated (user, 2027-01-01): [notes/handover-soak-switch.md](notes/handover-soak-switch.md). Needs the rc.2 image first.
+    - 24 h soak with the switch automated (user, 2027-01-01): [notes/handover-soak-switch.md](notes/handover-soak-switch.md). The Pi is
+      production: the soak waits until openccu-lite 3.1.0 is released; only the preparation (scripts, test on nuc8) happens before.
     - Manager device pictures: it fetches them from port 80, lighttpd listens on 8080 (evidence/replug-test-2026-12-31.md).
     - Cosmetic "Via HB-RF-ETH@bmcond" on the Interfaces page (patch 0009; may go with the PR #3 rework in Task 25).
     - ioBroker findings: no pairing code in the `hm-rpc` dialog, the `groups` session warning, the Manager 503 gap at start.

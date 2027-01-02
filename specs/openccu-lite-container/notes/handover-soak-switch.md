@@ -2,13 +2,18 @@
 State of 2027-01-01. Prepared by the session that also does the rc.2 rebase of the occulited patches (workflow `rc2-rebase-external-radio`).
 Read first: `handover.md`, `tasks.md` (Task 7 and the working rules), `evidence/iobroker-test-2026-12-31.md`, `evidence/replug-test-2026-12-31.md`.
 
+## Timing decision (user, 2027-01-01)
+The Pi is the user's production system. The soak waits until openccu-lite 3.1.0 is released (and the container image for it exists), unless the user
+decides otherwise. Until then only the preparation happens: the scripts, their test on nuc8, and the rc.2 rebase. Do not start a production switch
+on a release candidate.
+
 ## Goal (user, 2027-01-01)
 Switch the production CCU container on pi-home to openccu-lite for 24 hours, then switch back. The switch must be quick, so it is automated:
 the agent changes the configuration of the `hm-rpc` instances of the production ioBroker itself. The switch back is automated too.
 The user is present for the first real switch (the lights and the doorbell are checked by the user).
 
 ## Preconditions (not done when this was written)
-1. An image with occulited from `v3.1.0-rc.2` (the merged `RADIO_BACKEND=external`): the rebase of patches/occulited (workflow
+1. An image with occulited from the release `v3.1.0` (until then `v3.1.0-rc.2`, the merged `RADIO_BACKEND=external`) (the merged `RADIO_BACKEND=external`): the rebase of patches/occulited (workflow
    `rc2-rebase-external-radio`, report `.agents/tasks/rc2-rebase/report.md`) must be finished, committed, tagged and published as a dev image.
    The soak uses the image that will be released. Do not soak on `3.1.0-rc.0-dev-r4` (it still has the old radio patches).
 2. A real `openccu.kube` Quadlet unit with a clean pod YAML (see `docs/examples/`), `Restart=always`, `RestartSec=5`, `LimitRTPRIO=10`, `LimitNICE=40`,
