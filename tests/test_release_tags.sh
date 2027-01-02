@@ -73,7 +73,7 @@ check "dev and signal tags are ignored" "3.0.2 " "$(rv 2 3.0.2-r1 3.1.0-dev-r1 3
 check "no release tag prints nothing" "" "$(rv 2 3.1.0-dev-r1 3.1.0)"
 "$scripts/refresh-versions.sh" x 3.0.2-r1 >/dev/null 2>&1; check "a bad count exits 1" 1 $?
 
-# --- newest-lines.sh: the definition of the newest minor lines, shared by refresh-versions.sh and lite-versions.sh ----------------
+# --- newest-lines.sh: the definition of the newest minor lines, used by refresh-versions.sh ----------------
 nl() { "$scripts/newest-lines.sh" "$@" 2>/dev/null | tr '\n' ' '; }
 check "stable only: the newest of each of two lines" "3.0.3 3.1.2 " "$(nl 2 3.0.1 3.0.3 3.0.2 3.1.0 3.1.2 2.9.9)"
 check "a pre-release newer than the newest stable counts" "3.0.3 3.1.0-rc.2 " "$(nl 2 3.0.2 3.0.3 3.1.0-rc.1 3.1.0-rc.2)"
@@ -87,4 +87,11 @@ check "malformed versions are ignored" "3.0.3 " "$(nl 2 3.0.3 3.1 v3.1.0 latest 
 check "no version prints nothing" "" "$(nl 2)"
 "$scripts/newest-lines.sh" 0 3.0.3 >/dev/null 2>&1; check "a bad count exits 1" 1 $?
 check "refresh-versions.sh ignores pre-release tags" "3.0.2 " "$(rv 2 3.0.2-r1 3.1.0-rc.2-r1)"
+# --- tagged-version.sh: the version a push or pull request builds, from the repository's own image tags ----------------
+tv() { "$scripts/tagged-version.sh" "$@" 2>/dev/null; }
+check "dev tags count while there is no release" "3.1.0-rc.2" "$(tv 3.1.0-rc.0-dev-r4 3.1.0-rc.2-dev-r3 3.1.0-rc.2-dev-r1)"
+check "the highest version of release and dev tags" "3.1.0" "$(tv 3.0.3-r2 3.1.0-rc.2-dev-r3 3.1.0-r1 3.0.3-dev-r9)"
+check "a pre-release sorts before its release" "3.1.0" "$(tv 3.1.0-r1 3.1.0-rc.2-dev-r3)"
+check "signal tags and other tags are ignored" "3.0.3" "$(tv 3.0.3-r1 3.1.0 3.1.0.1 latest v3.2.0-r1)"
+"$scripts/tagged-version.sh" 3.1.0 x >/dev/null 2>&1; check "no image tag exits 4" 4 $?
 exit $fail

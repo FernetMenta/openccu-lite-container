@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # newest-lines.sh - the one definition of "the newest <count> minor lines": the newest version of each of the newest <count> minor
-# lines (X.Y), oldest first. The weekly refresh (refresh-versions.sh) and the CI builds (lite-versions.sh) both use it.
+# lines (X.Y), oldest first. The weekly refresh (refresh-versions.sh) uses it.
 #
 #   build/scripts/newest-lines.sh <count> <version>...
 #

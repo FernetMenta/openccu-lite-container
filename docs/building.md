@@ -213,11 +213,10 @@ public in the package settings if the image is meant to be public.
 
 ### Which versions CI builds
 A tag run builds the version of its tag. A manual run with a version builds that version. A push to `main`, a pull request and a manual run without a
-version build the newest version of each of the two newest minor lines (`X.Y`) of openccu-lite, the same two lines that the weekly refresh keeps
-current: the image has to build and pass its tests for both. A pre-release counts while it is newer than the newest stable version, so with the
-tags `v3.0.3` and `v3.1.0-rc.2` CI builds 3.0.3 and 3.1.0-rc.2, and after `v3.1.0` 3.0.3 and 3.1.0 (the newest `3.1.x`). The build and test jobs run as a
-matrix of version and architecture; lint and the unit tests run once. Each extra version doubles the build and smoke time of a run.
-
+version build the highest openccu-lite version among this repository's own image tags, release tags `<version>-r<n>` and dev tags `<version>-dev-r<n>`
+alike (`build/scripts/tagged-version.sh`). A new openccu-lite version is therefore never built by a push: push a dev tag for it first (`3.1.1-dev-r1`),
+which builds, tests and publishes it as a dev image. The weekly refresh rebuilds the two newest minor lines of the released versions
+(`<version>-r<n>`), see above. The build and test jobs run as a matrix of version and architecture; lint and the unit tests run once.
 ## Configuration (environment overrides)
 
 `build/scripts/build-local.sh [single|multi] <openccu-lite-version>` reads these environment variables:
@@ -239,7 +238,7 @@ Other scripts in `build/scripts/`:
 * `compare-rootfs.sh OLD.tar NEW.tar [OLD.json NEW.json]` compares two file system tars member by member (type, mode, owner, link
   target, size, sha256; no mtimes) and, with the `inspect` JSON of both images, the image configuration.
 * `derive-inputs.sh <version> [file]` derives the inputs (above); `make derive OPENCCU_LITE_VERSION=3.0.3` runs it.
-* `lite-versions.sh` prints the openccu-lite versions that CI builds without a release signal (below); `newest-lines.sh <count> <version>...` is the
+* `tagged-version.sh` prints the openccu-lite version that CI builds without a release signal (below); `newest-lines.sh <count> <version>...` is the
   one definition of "the newest minor lines", used by it and by `refresh-versions.sh`;
   `check-lite-tag.sh <version>` checks that the tag `v<version>` exists.
 * The release scripts of the workflows: `parse-release-tag.sh`, `plan-release-tags.sh`, `decide-latest.sh`, `refresh-versions.sh`,

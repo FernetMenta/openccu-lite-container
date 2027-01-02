@@ -6,10 +6,10 @@
 #   - A tag <version>-r<n> (for example 3.0.2-r3, no leading v) publishes the release image: the immutable tag, the
 #     alias <version> and, for the highest version, latest. release-promote.yml and base-refresh.yml create such tags.
 #   - A tag <version>-dev-r<n> (for example 3.0.2-dev-r2) publishes a dev image with the immutable tag only.
-#   - A push to main, a pull request and a manual run (workflow_dispatch) build the newest version of each of the two
-#     newest minor lines of openccu-lite (build/scripts/lite-versions.sh; same definition as the weekly refresh, plus
-#     a pre-release that is newer than the newest stable version) as <version>-dev-r0, or the one version given to the
-#     manual run, and publish nothing.
+#   - A push to main, a pull request and a manual run (workflow_dispatch) build the highest openccu-lite version among
+#     this repository's own image tags (<version>-r<n> and <version>-dev-r<n>, build/scripts/tagged-version.sh) as
+#     <version>-dev-r0, or the one version given to the manual run, and publish nothing. A new upstream version is
+#     built only after it was tagged (a dev tag evaluates it).
 # Plain <version> and <version>.<n> tags are release signals and do not trigger this workflow (release-promote.yml
 # handles them).
 #
@@ -103,7 +103,7 @@ jobs:
             echo "publish=true" >> "$GITHUB_OUTPUT"
             versions="$(sed -n 's/^lite_version=//p' <<<"$parsed")"
           else
-            versions="${INPUT_VERSION:-$(build/scripts/lite-versions.sh)}"
+            versions="${INPUT_VERSION:-$(build/scripts/tagged-version.sh)}"
             {
               echo "release_tag="
               echo "release_version="
