@@ -70,6 +70,12 @@ monitoring during the soak (instance connected, states arriving) and maybe for c
 * Test plan: read-only calls first (list instances, `hm-rpc.0` connected, read one state); a write test only on a harmless object chosen by the user.
 * Whether the adapter can edit instance settings is unknown; the script path above does not depend on it.
 
+## Production ioBroker instances (read 2027-01-02 through the ioBroker MCP server, `list_instances`, read-only)
+`hm-rpc.0` and `hm-rpc.1` (4.3.3), both alive and connected to the old CCU; `hm-rega.0` (6.1.0), connected. `hm-rega` does not work with openccu-lite
+(no ReGa): the switch has to stop `hm-rega.0` for the soak and start it again at the switch back. The MCP server works from nuc8 after: the home CA
+(`CN=fritz.box`) in nuc8's trust store (`/usr/local/share/ca-certificates/myCa.crt`), `SSL_CERT_FILE` and `NODE_EXTRA_CA_CERTS` in `~/.profile`, and
+the Kiro server on nuc8 restarted with that environment (it does not read `.profile` by itself). Its URL is `https://iobroker.green:8011/mcp`.
+
 ## Decisions needed from the user
 1. Which `hm-rpc` instances exist (numbers, protocol, current address and port) (read them read-only from the Pi) and which get converted.
 2. Disable `ccu.service` for the 24 hours (recommended), and how the user wants the reboot case handled.
