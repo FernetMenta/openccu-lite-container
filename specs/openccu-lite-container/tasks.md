@@ -75,6 +75,12 @@ Requirement references are to `requirements.md`.
     `/usr/share/openccu-container/inputs.txt`) with what `build/scripts/derive-inputs.sh <version>` resolves today; a difference (Manager, s6-overlay,
     Go minor line) also creates the next `<version>-r<n+1>` tag. Say in the log and the release notes why the refresh happened. Same scheme question for
     ioBroker.container-image (it has the same gap if it derives "latest" inputs).
+- [ ] 28. (later, to revisit) Which version a push to main builds — _user, 2027-01-02_
+  - Decided (user, 2027-01-02): a push or pull request builds only the highest openccu-lite version among our own image tags (`<version>-r<n>` and
+    `<version>-dev-r<n>`, `build/scripts/tagged-version.sh`), never an upstream version nobody tagged; a new upstream version is evaluated by a dev tag.
+    The refresh rebuilds the two newest minor lines of our release tags. Nothing is built that was never tagged before.
+  - Dev tags count for now because no release exists. Revisit after the first release: maybe only release tags should decide (a dev tag of a newer rc
+    would then not move the push CI ahead of the released line).
 - [ ] 11. Documentation and migration guide — _Req 7_
   - Remaining: upstream proposal for the occulited patches (under way through occulited PR #3, see Task 25).
 - [ ] 23. (later, to look into) Radio module firmware update through the container — _user, 2026-12-30_
