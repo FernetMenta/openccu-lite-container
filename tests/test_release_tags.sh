@@ -72,4 +72,19 @@ check "fewer lines than the count" "3.0.2 " "$(rv 2 3.0.1-r1 3.0.2-r3)"
 check "dev and signal tags are ignored" "3.0.2 " "$(rv 2 3.0.2-r1 3.1.0-dev-r1 3.1.0 3.1.0.1)"
 check "no release tag prints nothing" "" "$(rv 2 3.1.0-dev-r1 3.1.0)"
 "$scripts/refresh-versions.sh" x 3.0.2-r1 >/dev/null 2>&1; check "a bad count exits 1" 1 $?
+
+# --- newest-lines.sh: the definition of the newest minor lines, shared by refresh-versions.sh and lite-versions.sh ----------------
+nl() { "$scripts/newest-lines.sh" "$@" 2>/dev/null | tr '\n' ' '; }
+check "stable only: the newest of each of two lines" "3.0.3 3.1.2 " "$(nl 2 3.0.1 3.0.3 3.0.2 3.1.0 3.1.2 2.9.9)"
+check "a pre-release newer than the newest stable counts" "3.0.3 3.1.0-rc.2 " "$(nl 2 3.0.2 3.0.3 3.1.0-rc.1 3.1.0-rc.2)"
+check "pre-releases are ordered by number, not by text" "3.0.3 3.1.0-rc.10 " "$(nl 2 3.0.3 3.1.0-rc.2 3.1.0-rc.10)"
+check "a pre-release older than its stable version is dropped" "3.0.3 3.1.0 " "$(nl 2 3.0.3 3.1.0-rc.2 3.1.0)"
+check "a pre-release of an older line is ignored" "3.0.3 3.1.0 " "$(nl 2 3.0.3 3.0.4-rc.1 3.1.0 3.0.0-beta.1)"
+check "only one line exists" "3.0.3 " "$(nl 2 3.0.2 3.0.3)"
+check "count 1" "3.1.0-rc.2 " "$(nl 1 3.0.3 3.1.0-rc.2)"
+check "only pre-releases" "3.1.0-rc.1 " "$(nl 2 3.1.0-rc.0 3.1.0-rc.1)"
+check "malformed versions are ignored" "3.0.3 " "$(nl 2 3.0.3 3.1 v3.1.0 latest 3.1.0.1)"
+check "no version prints nothing" "" "$(nl 2)"
+"$scripts/newest-lines.sh" 0 3.0.3 >/dev/null 2>&1; check "a bad count exits 1" 1 $?
+check "refresh-versions.sh ignores pre-release tags" "3.0.2 " "$(rv 2 3.0.2-r1 3.1.0-rc.2-r1)"
 exit $fail

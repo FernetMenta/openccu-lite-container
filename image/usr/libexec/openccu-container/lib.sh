@@ -265,11 +265,32 @@ radio_carrier() {
         eth:*) printf 'HB-RF-ETH@rfbridge\n' ;;
     esac
 }
+# lite_series -> 3.0.x or 3.1.x: the openccu-lite series inside the image (line "openccu-lite <version> <commit>" of inputs.txt,
+# like build/lib/select-patches.sh maps it); empty when unknown
+lite_series() {
+    sed -n 's/^openccu-lite \([0-9]*\.[0-9]*\)\.[0-9].*/\1.x/p' /usr/share/openccu-container/inputs.txt 2>/dev/null
+}
 # radio_env -> exports the radio variables occulited reads (its external backend), derived from OPENCCU_RADIO and
 # OPENCCU_RADIO_MODE. none: no HmIP and no BidCos-RF interface. hmip (the default): HMIPServer opens the raw PTY of the
 # radio bridge. shared: multimacd owns the raw PTY and offers mmd_hmip and mmd_bidcos. The probe reads the module's
 # identity from the raw PTY; the image runs it (occulited radio run) before HMIPServer or multimacd opens the PTY.
 radio_env() {
+    case $(lite_series) in
+        3.0.x) # occulited 3.0.x (patches/occulited/3.0.x/0015) knows no RADIO_BACKEND: shared mode and the module's type by variable
+            OCCULITED_RADIO_CARRIER=$(radio_carrier "${OPENCCU_RADIO:-none}")
+            export OCCULITED_RADIO_CARRIER
+            if [ "${OPENCCU_RADIO_MODE:-hmip}" = shared ]; then
+                OCCULITED_RADIO_SHARED=1
+                export OCCULITED_RADIO_SHARED
+            fi
+            return 0
+            ;;
+        3.1.x) ;;
+        *)
+            log "openccu-lite series of the image is not known (inputs.txt: $(lite_series || true)); the radio setup has no branch for it"
+            exit 1
+            ;;
+    esac
     RADIO_BACKEND=external
     case ${OPENCCU_RADIO:-none} in
         none)

@@ -198,7 +198,7 @@ would tag (for `base-refresh.yml` with the reasons). A manual `release-promote.y
 
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
-| `build-publish.yml` | push to `main`, pull requests, tags `<version>-r<n>` and `<version>-dev-r<n>`, manual | lint (shellcheck, hadolint, yamllint, actionlint); plan (parse the tag, or take the newest stable openccu-lite version, derive the inputs once, `make test`); per architecture on a native runner: build, `make test-image`, smoke tests. All of this runs for every trigger. Only a tag then pushes by digest and creates the multi-architecture manifest with its tags. Other runs build `<version>-dev-r0` and publish nothing. Lint does not gate the publish. |
+| `build-publish.yml` | push to `main`, pull requests, tags `<version>-r<n>` and `<version>-dev-r<n>`, manual | lint (shellcheck, hadolint, yamllint, actionlint); plan (parse the tag, or take the versions to build, see below; derive their inputs, `make test`); per version and architecture on a native runner: build, `make test-image`, smoke tests. All of this runs for every trigger. Only a tag then pushes by digest and creates the multi-architecture manifest with its tags. Other runs build `<version>-dev-r0` of each version and publish nothing. Lint does not gate the publish. |
 | `release-promote.yml` | tags `<version>` and `<version>.<n>`, manual | signal to `<version>-r<n>` (above) |
 | `base-refresh.yml` | weekly, manual | base refresh (above) |
 
@@ -210,6 +210,13 @@ and add `docker/setup-qemu-action` before the build; the build then runs `runtim
 Layers are cached inside one job only: the Debian base moves, so a cache across runs would hide the current archive.
 The image is pushed to `ghcr.io` with the workflow's `GITHUB_TOKEN` (`packages: write`). The first push creates the package; set it to
 public in the package settings if the image is meant to be public.
+
+### Which versions CI builds
+A tag run builds the version of its tag. A manual run with a version builds that version. A push to `main`, a pull request and a manual run without a
+version build the newest version of each of the two newest minor lines (`X.Y`) of openccu-lite, the same two lines that the weekly refresh keeps
+current: the image has to build and pass its tests for both. A pre-release counts while it is newer than the newest stable version, so with the
+tags `v3.0.3` and `v3.1.0-rc.2` CI builds 3.0.3 and 3.1.0-rc.2, and after `v3.1.0` 3.0.3 and 3.1.0 (the newest `3.1.x`). The build and test jobs run as a
+matrix of version and architecture; lint and the unit tests run once. Each extra version doubles the build and smoke time of a run.
 
 ## Configuration (environment overrides)
 
@@ -232,7 +239,8 @@ Other scripts in `build/scripts/`:
 * `compare-rootfs.sh OLD.tar NEW.tar [OLD.json NEW.json]` compares two file system tars member by member (type, mode, owner, link
   target, size, sha256; no mtimes) and, with the `inspect` JSON of both images, the image configuration.
 * `derive-inputs.sh <version> [file]` derives the inputs (above); `make derive OPENCCU_LITE_VERSION=3.0.3` runs it.
-* `latest-lite-version.sh` prints the newest stable openccu-lite version (CI builds without a release signal use it);
+* `lite-versions.sh` prints the openccu-lite versions that CI builds without a release signal (below); `newest-lines.sh <count> <version>...` is the
+  one definition of "the newest minor lines", used by it and by `refresh-versions.sh`;
   `check-lite-tag.sh <version>` checks that the tag `v<version>` exists.
 * The release scripts of the workflows: `parse-release-tag.sh`, `plan-release-tags.sh`, `decide-latest.sh`, `refresh-versions.sh`,
   `check-base-refresh.sh` (all covered by unit tests, `make test`).
@@ -280,7 +288,13 @@ Stage names are lower case. "Build platform" stages cross compile or only handle
    tag. The build fails with a message when a patch of this repository no longer applies, a checksum differs or the upstreams disagree.
 2. When the web files change, run `build/scripts/www-manifest.sh` and review the diff of `tests/www-manifest.txt`.
 3. `make test-image` and `make smoke`.
-4. Release: push the signal tag (`<version>`), see [How to release](#how-to-release).
+4. A new minor line (`3.2.x`) needs its series in two places, otherwise the build or the tests fail on purpose:
+   * Patches: `patches/<project>/3.2.x/NNNN-*.patch` for the patches that differ from the older series; the numbers run from 0001 without a
+     gap (`build/lib/select-patches.sh`, `tests/test_select_patches.sh`).
+   * Test expectations: the smoke scripts read the series from the label `openccu-container.openccu-lite.version` of the image
+     (`tests/series.sh`). Add the series to `KNOWN_SERIES` there, and give every check that is guarded with `is_series 3.0.x` or `is_series 3.1.x`
+     (grep for `is_series`) the expectation of the new series. An image of a series that is not in the list fails all smoke scripts at the start.
+5. Release: push the signal tag (`<version>`), see [How to release](#how-to-release).
 
 
 ## Checks of the image

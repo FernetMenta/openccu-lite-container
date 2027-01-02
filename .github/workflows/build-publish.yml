@@ -6,13 +6,16 @@
 #   - A tag <version>-r<n> (for example 3.0.2-r3, no leading v) publishes the release image: the immutable tag, the
 #     alias <version> and, for the highest version, latest. release-promote.yml and base-refresh.yml create such tags.
 #   - A tag <version>-dev-r<n> (for example 3.0.2-dev-r2) publishes a dev image with the immutable tag only.
-#   - A push to main, a pull request and a manual run (workflow_dispatch) build the newest stable openccu-lite version,
-#     or the version given to the manual run, as <version>-dev-r0 and publish nothing.
+#   - A push to main, a pull request and a manual run (workflow_dispatch) build the newest version of each of the two
+#     newest minor lines of openccu-lite (build/scripts/lite-versions.sh; same definition as the weekly refresh, plus
+#     a pre-release that is newer than the newest stable version) as <version>-dev-r0, or the one version given to the
+#     manual run, and publish nothing.
 # Plain <version> and <version>.<n> tags are release signals and do not trigger this workflow (release-promote.yml
 # handles them).
 #
 # <version> is the openccu-lite version, the only version input. The plan job derives every other input once
-# (build/scripts/derive-inputs.sh) and shares the result with all jobs, so both architectures build the same inputs.
+# (build/scripts/derive-inputs.sh) per version and shares the result with all jobs, so both architectures build the
+# same inputs.
 # The Debian side is not pinned: the base is the moving tag debian:trixie-slim and apt reads the archive as it is, so
 # every run builds the current OS patch level. Layers are therefore not cached between runs; the builder of a job keeps
 # its cache for that job only.
@@ -35,7 +38,9 @@ on:
   workflow_dispatch:
     inputs:
       openccu_lite_version:
-        description: 'openccu-lite version, for example 3.0.2 (empty: the newest stable version). Nothing is published.'
+        description: >-
+          openccu-lite version, for example 3.0.2 (empty: the newest version of each of the two newest minor lines).
+          Nothing is published.
         type: string
         required: false
 permissions:
@@ -74,7 +79,7 @@ jobs:
       contents: read
       actions: write   # cancel the branch run of the tagged commit (step below)
     outputs:
-      lite_version: ${{ steps.parse.outputs.lite_version }}
+      versions: ${{ steps.parse.outputs.versions }}
       release_tag: ${{ steps.parse.outputs.release_tag }}
       release_version: ${{ steps.parse.outputs.release_version }}
       is_dev: ${{ steps.parse.outputs.is_dev }}
@@ -93,19 +98,21 @@ jobs:
           set -euo pipefail
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_EVENT_NAME" == push ]]; then
-            build/scripts/parse-release-tag.sh "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"
+            parsed="$(build/scripts/parse-release-tag.sh "$GITHUB_REF_NAME")"
+            tee -a "$GITHUB_OUTPUT" <<<"$parsed"
             echo "publish=true" >> "$GITHUB_OUTPUT"
+            versions="$(sed -n 's/^lite_version=//p' <<<"$parsed")"
           else
-            version="${INPUT_VERSION:-$(build/scripts/latest-lite-version.sh)}"
+            versions="${INPUT_VERSION:-$(build/scripts/lite-versions.sh)}"
             {
-              echo "lite_version=${version}"
-              echo "release_tag=${version}-dev-r0"
+              echo "release_tag="
               echo "release_version="
               echo "is_dev=true"
               echo "publish=false"
             } | tee -a "$GITHUB_OUTPUT"
-            echo "Event ${GITHUB_EVENT_NAME}: building openccu-lite ${version}, nothing is published."
+            echo "Event ${GITHUB_EVENT_NAME}: building openccu-lite ${versions//$'\n'/ }, nothing is published."
           fi
+          echo "versions=$(jq -cRn '[inputs | select(length > 0)]' <<<"$versions")" | tee -a "$GITHUB_OUTPUT"
       - name: Cancel the branch run of this commit (a tag run does the same work and more)
         if: steps.parse.outputs.publish == 'true'
         env:
@@ -122,39 +129,38 @@ jobs:
       - name: Derive the inputs from the openccu-lite tag
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          LITE_VERSION: ${{ steps.parse.outputs.lite_version }}
+          VERSIONS: ${{ steps.parse.outputs.versions }}
         run: |
           set -euo pipefail
           mkdir inputs
-          build/scripts/derive-inputs.sh "$LITE_VERSION" inputs/inputs.env
+          for v in $(jq -r '.[]' <<<"$VERSIONS"); do
+            build/scripts/derive-inputs.sh "$v" "inputs/inputs-${v}.env"
+          done
       - name: Unit tests
         run: make test
       - name: Share the inputs with the build jobs
         uses: actions/upload-artifact@v4
         with:
           name: inputs
-          path: inputs/inputs.env
+          path: inputs
           retention-days: 7
   build:
-    name: Build and test ${{ matrix.arch }}
+    name: Build and test ${{ matrix.version }} ${{ matrix.arch }}
     needs: plan
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     permissions:
       contents: read
       packages: write
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: amd64
-            runner: ubuntu-24.04
-          - arch: arm64
-            runner: ubuntu-24.04-arm
+        version: ${{ fromJSON(needs.plan.outputs.versions) }}
+        arch: [amd64, arm64]
     env:
       IMAGE_REF: openccu-lite-container:ci
-      IMAGE_VERSION_TAG: ${{ needs.plan.outputs.release_tag }}
-      INPUTS_FILE: ${{ github.workspace }}/inputs/inputs.env
-      LITE_VERSION: ${{ needs.plan.outputs.lite_version }}
+      IMAGE_VERSION_TAG: ${{ needs.plan.outputs.release_tag || format('{0}-dev-r0', matrix.version) }}
+      INPUTS_FILE: ${{ github.workspace }}/inputs/inputs-${{ matrix.version }}.env
+      LITE_VERSION: ${{ matrix.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

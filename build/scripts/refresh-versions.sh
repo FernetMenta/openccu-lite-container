@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # refresh-versions.sh - the versions that the weekly base refresh looks at: the highest released version of each of the newest
-# <count> minor lines (X.Y), oldest first.
+# <count> minor lines (X.Y), oldest first (the definition of newest-lines.sh).
 #
 #   build/scripts/refresh-versions.sh <count> <tag>...
 #
@@ -10,5 +10,5 @@ set -euo pipefail
 [[ $# -ge 1 && $1 =~ ^[1-9][0-9]*$ ]] || { echo "usage: $0 <count> <tag>..." >&2; exit 1; }
 count=$1
 shift
-printf '%s\n' "$@" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$' | sed -E 's/-r[0-9]+$//' | sort -u -V |
-    awk -F. '{ latest[$1 "." $2] = $0 } END { for (k in latest) print latest[k] }' | sort -V | tail -n "$count" || true
+printf '%s\n' "$@" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$' | sed -E 's/-r[0-9]+$//' |
+    xargs -r "$(dirname "$0")/newest-lines.sh" "$count" || true

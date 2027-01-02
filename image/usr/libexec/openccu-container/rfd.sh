@@ -12,7 +12,7 @@ export OCCULITED_CONTAINER_MODE
 radio_env
 n=0
 while :; do
-    case $(cat /run/openccu/multimacd.state 2>/dev/null) in ready) break ;; esac
+    case $(cat /run/openccu/multimacd.state 2>/dev/null) in ready | unused) break ;; esac
     if [ "$n" -ge 120 ]; then
         log "rfd: multimacd is not ready after 120 s, retrying"
         exit 1

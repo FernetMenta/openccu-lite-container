@@ -21,7 +21,7 @@ if [ "${OPENCCU_RADIO_MODE:-hmip}" = shared ]; then
     # shared mode: multimacd.sh makes the radio plan and holds the PTY; wait until it says ready
     n=0
     while :; do
-        case $(cat /run/openccu/multimacd.state 2>/dev/null) in ready) break ;; esac
+        case $(cat /run/openccu/multimacd.state 2>/dev/null) in ready | unused) break ;; esac
         if [ "$n" -ge 120 ]; then
             log "hmipserver: multimacd is not ready after 120 s, retrying"
             exit 1

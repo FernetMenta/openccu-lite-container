@@ -30,14 +30,33 @@ if ! /usr/bin/occulited radio run >/dev/null 2>&1; then
     sleep 10
     exit 1
 fi
-# the coprocessor is the raw PTY of the radio bridge, the loop master its socket; the slave links keep the template's names
-sed -e 's|^Coprocessor Device Path = .*|Coprocessor Device Path = /run/openccu/raw-uart|' \
-    -e 's|^Loop Master Device = .*|Loop Master Device = unix:/run/openccu/mmd.sock|' \
-    /etc/config_templates/multimacd.conf >/var/etc/multimacd.conf || {
-    log "multimacd: /var/etc/multimacd.conf could not be written, retrying in 10 s"
-    sleep 10
-    exit 1
-}
+if [ "$(lite_series)" = 3.0.x ]; then
+    # occulited 3.0.x makes the plan and multimacd's config itself
+    if [ ! -e /run/occulite/radio/multimacd.enabled ]; then
+        if jq -e '.hmip != null or .hmrf != null' /run/occulite/radio/plan.json >/dev/null 2>&1; then
+            log "multimacd not needed: $(jq -r '.multimacd.reason // "see the radio plan"' /run/occulite/radio/plan.json 2>/dev/null)"
+            echo unused >"$state"
+            exec s6-svc -Od .
+        fi
+        log "multimacd: no radio module found yet, retrying in 10 s"
+        sleep 10
+        exit 1
+    fi
+    if ! /usr/bin/occulited radio prep multimacd >/dev/null 2>&1; then
+        log "multimacd: occulited radio prep multimacd failed, retrying in 10 s"
+        sleep 10
+        exit 1
+    fi
+else
+    # the coprocessor is the raw PTY of the radio bridge, the loop master its socket; the slave links keep the template's names
+    sed -e 's|^Coprocessor Device Path = .*|Coprocessor Device Path = /run/openccu/raw-uart|' \
+        -e 's|^Loop Master Device = .*|Loop Master Device = unix:/run/openccu/mmd.sock|' \
+        /etc/config_templates/multimacd.conf >/var/etc/multimacd.conf || {
+        log "multimacd: /var/etc/multimacd.conf could not be written, retrying in 10 s"
+        sleep 10
+        exit 1
+    }
+fi
 # the level `occulited radio run` wrote (the Log page changes it); 1 without the file
 MULTIMACD_LOGLEVEL=1
 while IFS='=' read -r k v; do
