@@ -1,23 +1,29 @@
-# Weekly base-image refresh.
+# Weekly refresh of the published images.
 #
-# The Debian side of the image is not pinned: the base is the moving tag debian:trixie-slim and apt reads the current
-# archive. This
-# workflow brings OS fixes into the published images. For the newest two minor lines (X.Y) of the released openccu-
-# lite versions it
-# compares the `created` time of the current debian:trixie-slim with the `created` time of the published
-# `<version>-r<n>` image
-# (build/scripts/check-base-refresh.sh). When the base is newer, it creates the tag `<version>-r<n+1>` at the commit
-# of
-# `<version>-r<n>`, so the rebuild uses exactly the scripts of the release that is refreshed. That push triggers
-# build-publish.yml.
-# The openccu-lite version stays the same; the inputs that are derived "latest" (Homematic Manager within its
-# compatibility, s6-overlay,
-# the Go minor line) are derived again at the rebuild.
+# Two things move without a new openccu-lite version: the Debian side (the base is the moving tag
+# debian:trixie-slim and apt reads the current archive) and the inputs derived "latest" (Homematic Manager within
+# its compatibility, s6-overlay, the Go minor line). This workflow brings both into the published images. For the
+# newest two minor lines (X.Y) of the released openccu-lite versions, build/scripts/check-base-refresh.sh decides
+# to refresh when
+#   - the `created` time of the current debian:trixie-slim is newer than that of the published `<version>-r<n>`
+#     image, or
+#   - the Manager, s6-overlay or Go image recorded in the labels of that image differs from what
+#     derive-inputs.sh <version> resolves today (the derive-inputs.sh of the tag `<version>-r<n>`, the same
+#     scripts the rebuild runs).
+# It then creates the tag `<version>-r<n+1>` at the commit of `<version>-r<n>`, so the rebuild uses exactly the
+# scripts of the release that is refreshed. That push triggers build-publish.yml. The reason (base image newer,
+# or which input changed from what to what) is in the log and the job summary. The release notes are not written
+# here: this workflow creates `-r<n>` tags, and the notes belong to the plain `<version>` release signal
+# (release-promote.yml).
+# The openccu-lite version stays the same. The pins that follow its tag v<version> (lite, OpenCCU-Base,
+# occulited, Azul JRE, detect_radio_module) are not compared; they do not change for a released version.
 #
-# Limits: a security update that the archive gets without a new debian:trixie-slim image is not seen by this check;
-# the next new base
-# image or the next release brings it. The tag push needs the RELEASE_PAT secret to trigger build-publish (see
-# release-promote.yml).
+# workflow_dispatch with dry_run prints the decision and the reasons and creates no tag.
+#
+# Limits: a security update that the archive gets without a new debian:trixie-slim image is not seen by this
+# check; the next new base image or the next release brings it. The Go image is compared only for images that
+# carry the label openccu-container.go.image; older images are not compared for it. The tag push needs the
+# RELEASE_PAT secret to trigger build-publish (see release-promote.yml).
 name: base-refresh
 on:
   schedule:
@@ -32,7 +38,7 @@ permissions:
   contents: read
 jobs:
   base-refresh:
-    name: Refresh the newest two minor lines on a newer base image
+    name: Refresh the newest two minor lines (newer base image or changed inputs)
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -64,20 +70,23 @@ jobs:
           fi
           echo "Versions to check: ${versions[*]}"
           echo "list=${versions[*]}" >> "$GITHUB_OUTPUT"
-      - name: Check the base freshness and create revision tags
+      - name: Check the base image and the inputs, and create revision tags
         if: steps.versions.outputs.list != ''
         env:
           IMAGE: ${{ steps.versions.outputs.image }}
           VERSIONS: ${{ steps.versions.outputs.list }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
           HAS_PAT: ${{ secrets.RELEASE_PAT != '' }}
+          GITHUB_TOKEN: ${{ github.token }}  # derive-inputs.sh calls api.github.com
         run: |
           set -euo pipefail
           mapfile -t all_tags < <(git tag --list)
           created_any=0
+          reasons_file="$(mktemp)"
           for version in ${VERSIONS}; do
             echo "::group::Checking ${version}"
-            next_tag="$(build/scripts/check-base-refresh.sh "${IMAGE}" "${version}" "${all_tags[@]}")"
+            next_tag="$(REASON_FILE="${reasons_file}" \
+              build/scripts/check-base-refresh.sh "${IMAGE}" "${version}" "${all_tags[@]}")"
             if [[ -z "${next_tag}" ]]; then
               echo "No refresh needed for ${version}."
               echo "::endgroup::"
@@ -94,6 +103,12 @@ jobs:
                 "'${next_tag}'), but it does not exist. Refusing to tag off main."
               exit 1
             fi
+            echo "Refresh ${version} as '${next_tag}', because:"
+            sed 's/^/  - /' "${reasons_file}"
+            {
+              echo "### ${version}: ${next_tag}"
+              sed 's/^/- /' "${reasons_file}"
+            } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
             if [[ "${DRY_RUN}" == "true" ]]; then
               echo "DRY RUN: would create and push tag '${next_tag}' at the commit of '${prev_tag}'" \
                 "($(git rev-parse --short "refs/tags/${prev_tag}"))."
@@ -101,7 +116,7 @@ jobs:
               continue
             fi
             echo "Creating tag '${next_tag}' at the commit of '${prev_tag}'" \
-              "(rebuild the released code on a newer base image)."
+              "(rebuild the released code with a newer base image or changed inputs)."
             git tag "${next_tag}" "refs/tags/${prev_tag}^{commit}"
             git push origin "refs/tags/${next_tag}"
             created_any=1

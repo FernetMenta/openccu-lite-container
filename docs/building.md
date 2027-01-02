@@ -166,30 +166,33 @@ shows `unknown`. Every resolved version and commit is also in the labels `opencc
 `/usr/share/openccu-container/inputs.txt`. The label `org.opencontainers.image.source` (set by CI) names the repository, which is where the
 source offers in `NOTICE` point.
 
-### Automatic revision bumps on a newer base image
-
+### Automatic revision bumps (newer base image or changed inputs)
 A scheduled workflow, `base-refresh.yml` (Mondays 03:17 UTC), keeps the two newest minor lines current:
-
 1. It takes the highest `<version>` of each `X.Y` line from the existing `<version>-r<n>` release tags and keeps the two newest lines.
    Versions that only have dev tags are not refreshed.
-2. For each, `build/scripts/check-base-refresh.sh` finds the highest revision, reads the base from the published image's
-   `org.opencontainers.image.base.name` label (`debian:trixie-slim`) and compares the `created` time of that base with the `created`
-   time of the published image.
-3. When the base is newer, it creates and pushes `<version>-r<n+1>` at the commit of `<version>-r<n>`. That push triggers
-   `build-publish.yml`, which rebuilds and publishes.
-
+2. For each, `build/scripts/check-base-refresh.sh` finds the highest revision and reads the labels of the published image (no pull).
+   It refreshes when one of these holds:
+   * the base from the label `org.opencontainers.image.base.name` (`debian:trixie-slim`) has a newer `created` time than the
+     published image;
+   * the Homematic Manager (`openccu-container.homematic-manager.version`), s6-overlay (`openccu-container.s6-overlay.version`) or
+     Go image (`openccu-container.go.image`) recorded in the labels differs from what `derive-inputs.sh <version>` resolves today.
+     The `derive-inputs.sh` of the tag `<version>-r<n>` runs, the same scripts the rebuild uses, so the rebuild ends the difference.
+3. Then it creates and pushes `<version>-r<n+1>` at the commit of `<version>-r<n>`. That push triggers `build-publish.yml`, which
+   rebuilds and publishes. The log and the job summary name the reason: the base image is newer, or the input, with the recorded
+   and the new value. The `-r<n>` tags have no release notes of their own.
+The pins that follow the tag `v<version>` of openccu-lite (lite commit, OpenCCU-Base, occulited, Azul JRE, detect_radio_module) are
+not compared: they do not change for a released version. The Go image comes from the `go.mod` of that pinned occulited commit, so it
+changes only if the derivation changes; it is compared because it is cheap. Images built before the label
+`openccu-container.go.image` existed are not compared for the Go image.
 The refresh only decides and tags. Comparing `created` times needs no stored digest. A security update that Debian ships to the
 archive without a new `debian:trixie-slim` image is not seen by the check; the next base image, or the next release, brings it.
-The rebuild derives the inputs again, so the Homematic Manager and s6-overlay "latest" and the Go minor line can have moved; the
-openccu-lite version, and with it its commits, stay the same.
-
 > **`RELEASE_PAT` makes automation-created tags publish by themselves.** This applies to `release-promote.yml` and `base-refresh.yml`.
 > A tag pushed with the default `GITHUB_TOKEN` does not trigger other workflows, so `build-publish` would not start. Create a
 > repository secret `RELEASE_PAT` (a fine-grained token with `contents: write`, or a classic token with `repo`). Without it the tag is
 > still created, the job warns, and you run `build-publish` by hand.
 
 `release-promote.yml` and `base-refresh.yml` also run by hand (`workflow_dispatch`) with a `dry_run` input that only reports what they
-would tag. A manual `release-promote.yml` run needs the `version` input (for example `3.0.3`).
+would tag (for `base-refresh.yml` with the reasons). A manual `release-promote.yml` run needs the `version` input (for example `3.0.3`).
 
 ## CI
 

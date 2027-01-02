@@ -18,9 +18,20 @@
 #      published revision image's own `created` timestamp. If the base image is
 #      NEWER than our published image, a fresh base exists since we last built,
 #      so a rebuild is warranted.
-#   4. When a rebuild is warranted, prints the next tag (`<version>-r<n+1>`,
-#      e.g. `3.0.2-r6`) on stdout. When no rebuild is needed (base not newer, or
-#      the published image / base cannot be resolved), prints nothing.
+#   4. Also compares the "latest" inputs the published image records in its
+#      labels (Homematic Manager, s6-overlay, Go image) with what
+#      `derive-inputs.sh <version>` resolves today; a difference warrants a
+#      rebuild too. derive-inputs.sh is taken from the tag of the published
+#      revision (the rebuild runs that commit's scripts, so the next check sees
+#      the same result). The pins that follow the openccu-lite tag v<version>
+#      (lite, OpenCCU-Base, occulited, Azul JRE, detect_radio_module) are not
+#      compared: they do not change for a released version. The Go image is
+#      derived from the go.mod of that pinned occulited commit, so it moves only
+#      if the derivation itself changes; it is compared because it is cheap.
+#   5. When a rebuild is warranted, prints the next tag (`<version>-r<n+1>`,
+#      e.g. `3.0.2-r6`) on stdout and the reasons on stderr (and to the file
+#      named by REASON_FILE, when set). When no rebuild is needed (nothing newer
+#      or changed, or the published image cannot be resolved), prints nothing.
 #
 # Why compare `created` timestamps rather than base digests: the shipped image
 # records the base image NAME (`debian:trixie-slim`) but not the digest it was
@@ -47,7 +58,10 @@
 # Output:
 #   - On stdout: the next tag to create (`<version>-r<n+1>`) IFF a newer base
 #     image exists; otherwise nothing.
-#   - Human-readable progress on stderr.
+#   - Human-readable progress and the reasons on stderr.
+#
+# Environment (optional): REASON_FILE (the reasons, one per line), DERIVE_INPUTS
+# (a derive-inputs.sh to use instead of the one from the revision's tag; tests).
 #
 # Exit codes:
 #   0  decision made successfully (whether or not a rebuild is warranted)
@@ -111,6 +125,33 @@ image_base_label_from_json() {
   ' 2>/dev/null || true
 }
 
+# image_label_from_json <label>  (reads `{{json .Image}}` output on stdin)
+# Print a label of the image config (single-config or per-platform map), or nothing.
+image_label_from_json() {
+  jq -r --arg l "$1" '
+    def label_of: (.config.Labels[$l] // empty);
+    if type == "object" and has("config") then label_of
+    elif type == "object" then ([.[] | label_of] | map(select(. != null and . != "")) | first // empty)
+    else empty end
+  ' 2>/dev/null || true
+}
+# input_changes <inputs.env>  (reads the published `{{json .Image}}` on stdin)
+# Print one line "<what> <recorded> -> <derived today>" for each of Homematic Manager, s6-overlay and the Go image whose label differs
+# from the KEY=VALUE in the derive-inputs output. A label the published image does not have (older image) is skipped.
+input_changes() {
+  local env_file="$1" json what label key rec now
+  json="$(cat)"
+  while read -r what label key; do
+    rec="$(printf '%s' "${json}" | image_label_from_json "${label}")"
+    now="$(sed -n "s/^${key}=//p" "${env_file}" | head -n 1)"
+    if [[ -z "${rec}" || -z "${now}" ]]; then continue; fi
+    if [[ "${rec}" != "${now}" ]]; then printf '%s %s -> %s\n' "${what}" "${rec}" "${now}"; fi
+  done <<'LIST'
+Homematic-Manager openccu-container.homematic-manager.version HMM_VERSION
+s6-overlay openccu-container.s6-overlay.version S6_OVERLAY_VERSION
+Go-image openccu-container.go.image OCCULITED_GO_IMAGE
+LIST
+}
 # normalize_base_ref <base-name>
 # Qualify a bare base image name so buildx addresses Docker Hub explicitly:
 # `debian:trixie-slim` -> `docker.io/library/debian:trixie-slim`. Leaves an
@@ -169,7 +210,7 @@ if [[ -z "${found_tag:-}" ]]; then
 fi
 log "highest existing revision for ${VERSION} is r${highest_rev} (tag '${found_tag}')."
 
-# --- 2. Resolve the published revision image and its base ------------------
+# --- 2. Resolve the published revision image --------------------------------
 published_ref="${IMAGE}:${found_tag}"
 log "inspecting published image '${published_ref}'."
 published_json="$(image_config_json "${published_ref}")"
@@ -178,38 +219,54 @@ if [[ -z "${published_json}" ]]; then
   exit 0
 fi
 
+reasons=()
 published_epoch="$(printf '%s' "${published_json}" | image_created_epoch_from_json)"
-if [[ -z "${published_epoch}" ]]; then
-  log "published image '${published_ref}' has no 'created' timestamp; skipping ${VERSION}."
-  exit 0
-fi
-
-base_name="$(printf '%s' "${published_json}" | image_base_label_from_json)"
-if [[ -z "${base_name}" ]]; then
-  log "published image '${published_ref}' has no base-image label (org.opencontainers.image.base.name); cannot determine base freshness; skipping ${VERSION}."
-  exit 0
-fi
-base_ref="$(normalize_base_ref "${base_name}")"
-log "revision r${highest_rev} was built on base image '${base_ref}'."
-
-# --- 3. Compare base vs. published `created` -------------------------------
-base_json="$(image_config_json "${base_ref}")"
-if [[ -z "${base_json}" ]]; then
-  log "could not resolve base image '${base_ref}'; skipping ${VERSION}."
-  exit 0
-fi
-base_epoch="$(printf '%s' "${base_json}" | image_created_epoch_from_json)"
-if [[ -z "${base_epoch}" ]]; then
-  log "base image '${base_ref}' has no 'created' timestamp; skipping ${VERSION}."
-  exit 0
-fi
-
-log "published '${found_tag}' created @ ${published_epoch}; base '${base_ref}' created @ ${base_epoch}."
-
-if (( base_epoch > published_epoch )); then
+# --- 3. The base image: is it newer than the published image? ---------------
+base_newer() {
+  local base_name base_ref base_json base_epoch
+  [[ -n "${published_epoch}" ]] || { log "published image '${published_ref}' has no 'created' timestamp; base not compared."; return 0; }
+  base_name="$(printf '%s' "${published_json}" | image_base_label_from_json)"
+  [[ -n "${base_name}" ]] || { log "published image '${published_ref}' has no base-image label (org.opencontainers.image.base.name); base not compared."; return 0; }
+  base_ref="$(normalize_base_ref "${base_name}")"
+  log "revision r${highest_rev} was built on base image '${base_ref}'."
+  base_json="$(image_config_json "${base_ref}")"
+  [[ -n "${base_json}" ]] || { log "could not resolve base image '${base_ref}'; base not compared."; return 0; }
+  base_epoch="$(printf '%s' "${base_json}" | image_created_epoch_from_json)"
+  [[ -n "${base_epoch}" ]] || { log "base image '${base_ref}' has no 'created' timestamp; base not compared."; return 0; }
+  log "published '${found_tag}' created @ ${published_epoch}; base '${base_ref}' created @ ${base_epoch}."
+  if (( base_epoch > published_epoch )); then
+    reasons+=("base image ${base_ref} is newer than the published ${found_tag}")
+  fi
+}
+base_newer
+# --- 4. The "latest" inputs: do they differ from what the image records? ----
+inputs_changed() {
+  local derive tmp changes line
+  tmp="$(mktemp -d)"
+  derive="${DERIVE_INPUTS:-}"
+  if [[ -z "${derive}" ]]; then
+    if ! git archive "refs/tags/${found_tag}" build/scripts build/lib 2>/dev/null | tar -x -C "${tmp}" 2>/dev/null; then
+      log "WARNING: cannot read the scripts of tag '${found_tag}'; inputs not compared."; rm -rf "${tmp}"; return 0
+    fi
+    derive="${tmp}/build/scripts/derive-inputs.sh"
+  fi
+  if ! "${derive}" "${VERSION}" "${tmp}/inputs.env" 2>"${tmp}/derive.err"; then
+    log "WARNING: derive-inputs.sh ${VERSION} failed; inputs not compared: $(tail -n 3 "${tmp}/derive.err" | tr '\n' ' ')"
+    rm -rf "${tmp}"; return 0
+  fi
+  changes="$(printf '%s' "${published_json}" | input_changes "${tmp}/inputs.env")"
+  rm -rf "${tmp}"
+  [[ -n "${changes}" ]] || { log "the inputs derived today match the published image."; return 0; }
+  while IFS= read -r line; do reasons+=("input changed: ${line}"); done <<<"${changes}"
+}
+inputs_changed
+# --- 5. Decision ------------------------------------------------------------
+if (( ${#reasons[@]} > 0 )); then
   next_tag="${VERSION}-r$(( highest_rev + 1 ))"
-  log "base image is NEWER than the published revision -> rebuild as '${next_tag}'."
+  log "rebuild as '${next_tag}':"
+  for line in "${reasons[@]}"; do log "  - ${line}"; done
+  if [[ -n "${REASON_FILE:-}" ]]; then printf '%s\n' "${reasons[@]}" >"${REASON_FILE}"; fi
   printf '%s\n' "${next_tag}"
 else
-  log "base image is not newer than the published revision -> no rebuild for ${VERSION}."
+  log "base image not newer and inputs unchanged -> no rebuild for ${VERSION}."
 fi

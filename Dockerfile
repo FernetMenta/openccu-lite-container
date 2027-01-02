@@ -950,6 +950,7 @@ ARG LITE_COMMIT
 ARG EQ3_BASE_VERSION
 ARG EQ3_BASE_COMMIT
 ARG OCCULITED_COMMIT
+ARG OCCULITED_GO_IMAGE
 ARG JAVA_ZULU_BUILD
 ARG JAVA_VERSION
 ARG PIVCCU_COMMIT
@@ -966,6 +967,7 @@ LABEL org.opencontainers.image.title="openccu-lite-container" \
       openccu-container.openccu-base.version="${EQ3_BASE_VERSION}" \
       openccu-container.openccu-base.commit="${EQ3_BASE_COMMIT}" \
       openccu-container.occulited.commit="${OCCULITED_COMMIT}" \
+      openccu-container.go.image="${OCCULITED_GO_IMAGE}" \
       openccu-container.java.version="${JAVA_ZULU_BUILD}-ca-jre${JAVA_VERSION}" \
       openccu-container.detect-radio-module.commit="${PIVCCU_COMMIT}" \
       openccu-container.homematic-manager.version="${HMM_VERSION}" \
