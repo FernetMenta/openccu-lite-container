@@ -32,11 +32,11 @@ Requirement references are to `requirements.md`.
     - Later, after the migration: HMIPServer's RSS over a few days with and without jemalloc (Task 21).
     - 24 h soak with the switch automated (user, 2027-01-01): [notes/handover-soak-switch.md](notes/handover-soak-switch.md). The Pi is
       production: the soak waits until openccu-lite 3.1.0 is released; only the preparation (scripts, test on nuc8) happens before.
-    - Manager device pictures: fixed in d912a93 (the Manager got the web port); the browser check is open.
     - Cosmetic "Via HB-RF-ETH@bmcond" on the Interfaces page (patch 0009; may go with the PR #3 rework in Task 25).
     - ioBroker findings: no pairing code in the `hm-rpc` dialog. The `groups` warning was a bug (heating groups failed with 502, HMIPServer checked
       sessions on port 80), fixed in 62d1f99; the Manager 503 gap (2.4 to 3.3 s at start) is left as it is (`.agents/tasks/groups-503/report.md`).
-    - Check on the Pi with `3.1.0-rc.2-dev-r4` (no downtime): the Manager's device pictures and the heating groups API.
+    - Done 2027-01-02 (short window 17:43 to 17:47, `3.1.0-rc.2-dev-r4`, shared mode): the Manager shows the device pictures (from the CCU, no
+      `fetch failed`), `GET /api/system/v1/groups` answers `{"devices_to_configure":[],"groups":[]}` in the user's browser (before: 502).
     - ioBroker with BidCos-RF (skipped by the user in the 2026-12-31 round).
     - Deferred by the user: device firmware update (see Task 23), the flapping check.
   - Decisions that still apply: production only in agreed windows, each phase approved, old system always restored (2026-12-28); udev rule stays installed (2026-12-31).
