@@ -6,10 +6,15 @@ does), the module is probed on the PTY, the Interfaces page shows the probed har
 
 ## Phase P: preparation, no downtime
 1. Wait for the CI run of the tag `3.1.0-rc.2-dev-r3` (about 30 minutes) and pull the image: `sudo podman pull ghcr.io/fernetmenta/openccu-lite-container:3.1.0-rc.2-dev-r3`.
-2. In `~/task7/occ-test-pod.yaml` set the image tag to `3.1.0-rc.2-dev-r3` (the rest stays: shared mode, `127.0.0.1:18080`, volume `occ-t7-data`,
+2. In `~/task7/occ-test-pod.yaml` set the image tag to `3.1.0-rc.2-dev-r3` (the rest stays: shared mode, `127.0.0.1:18080`, volume `occ-rc2-data`,
    `/dev/openccu-radio` at `/dev/bus/usb/099/001`). Write `/etc/containers/systemd/occ-test.kube` as on 2026-12-31 (`Network=bridge-net.network`, `LimitRTPRIO=10`,
    `LimitNICE=40`, `Restart=always`, `RestartSec=5`, no `[Install]`), `sudo systemctl daemon-reload`.
-3. Note the BidCos address the volume has now (`occ-t7-data` `/data/etc/config/ids`, read-only), to compare later.
+3. New data (user, 2027-01-02: `occ-t7-data` was pruned): import today's CCU backup
+   (`~/progs/iobroker/backup/backup-data/ccu/2027-01-02_031505/ccu-3.89.16.20261223-2027-01-02-0315.sbk`) into a new volume `occ-rc2-data`, on the Pi
+   only (the file holds the device keys; never copy it off the Pi, print only the check summary). A temporary container with `OPENCCU_RADIO=none`,
+   `OPENCCU_AUTH=off` (no password needed for the import; the test unit runs with the login on, so the user sets up the administrator at the first
+   visit), `--restart=always`, `127.0.0.1:18080`: `restore/check`, `restore/import-devices`, wait for the restart, check devices, keys and
+   `/data/etc/config/ids` (note the BidCos address for later), remove the container. The pod YAML uses `claimName: occ-rc2-data`.
 
 ## Phase W: the window
 1. `sudo systemctl stop ccu.service`. `sudo systemctl start occ-test`.
@@ -27,7 +32,7 @@ does), the module is probed on the PTY, the Interfaces page shows the probed har
    `/run/openccu/raw-uart`, no rfd and no multimacd, the probe works, HmIP-RF registered; the user switches the light once. (The doorbell does not work in this mode.)
 
 ## Phase B: way back (always)
-1. `sudo systemctl stop occ-test`; `sudo rm /etc/containers/systemd/occ-test.kube`; `sudo systemctl daemon-reload`. The volume `occ-t7-data` stays.
+1. `sudo systemctl stop occ-test`; `sudo rm /etc/containers/systemd/occ-test.kube`; `sudo systemctl daemon-reload`. The volume `occ-rc2-data` stays.
 2. If `ls /sys/bus/usb/drivers/hb_rf_usb_2/` does not list `3-1.4:1.0`: check `idProduct` 8c07, then `echo 3-1.4:1.0 | sudo tee /sys/bus/usb/drivers/hb_rf_usb_2/bind`
    (on 2026-12-31 the kernel bound it by itself).
 3. `sudo systemctl start ccu.service`; the user checks the lights and the doorbell through the production ioBroker. The udev rule stays.
