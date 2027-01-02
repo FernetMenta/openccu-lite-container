@@ -51,7 +51,9 @@ Requirement references are to `requirements.md`.
     gives no module identity (serial, SGTIN, firmware, board name). Report: `.agents/tasks/pr3-external-radio/report.md`.
   - Remaining:
     - Re-plug in shared mode: covered by the Task 7 re-plug test.
-    - Wait for PR #3 to be merged and released, then drop the radio part of 0009 and most of 0015, and adapt the s6 scripts (multimacd leaves the plan).
+    - Done 2027-01-02: PR #3 merged (occulited v3.1.0-rc.2); 3.1.x patches reduced (0009 heap only, 0013 auth switch, 0015 rfd as s6 service), the image sets
+      `RADIO_BACKEND=external` and writes multimacd.conf (commit 75aa28c); hardware test passed (evidence/rc2-test-2027-01-02.md). Open: reply in the PR with the
+      results, offer the upstream candidates (heap variable, the service-list rule, the restart hook of 0006), report the false rfd serial warning.
     - Stage 3 items without a recorded result: AES, chain restart on an ETH loss, latency of both protocols, the flush at the 0-to-1 open (item b), `nice` and `SCHED_RR` values in the field, `multimacd` start when the module is slow.
     - BidCos names missing on the user's backup (the synthetic backup works; cause open, see evidence/task7-2026-12-30.md).
     - The 15 to 20 minute web UI slot with the user (Status, Control, Manager, Interfaces), findings into the evidence file.
