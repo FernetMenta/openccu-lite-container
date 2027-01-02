@@ -59,10 +59,12 @@ Details of each setting are in [Radio module](radio.md).
 The radio module.
 | Value | Meaning |
 | --- | --- |
-| `none` (default) | no radio bridge, no radio. HMIPServer waits for a module; with the setting "HmIP: none" in the web UI it runs with virtual devices only |
+| `none` (default) | no radio bridge, no radio. HMServer runs with virtual devices only (the Interfaces page lists VirtualDevices and nothing else) |
 | `usb:10c4:8c07` | HB-RF-USB-2, by USB id. The ids `10c4:8c07`, `10c4:8d81`, `10c4:8d91` and `10c4:8e4a` are accepted |
 | `eth:HOST[:PORT]` | HB-RF-ETH, by IPv4 address or name. Default port 3008 |
 For `usb:` also pass the device node, see [USB module](radio.md#usb-module).
+The container derives the `RADIO_*` variables of occulited (`RADIO_BACKEND`, `RADIO_HMIP_PATH`, `RADIO_BIDCOS_PATH`, `RADIO_EXTERNAL_PROBE_PATH`,
+`RADIO_EXTERNAL_LABEL`) from `OPENCCU_RADIO` and `OPENCCU_RADIO_MODE`. Do not set them: the image overwrites them.
 ### `OPENCCU_RADIO_MODE`
 `hmip` (default): the module serves HmIP only. `shared`: BidCos-RF and HmIP share one module with the DualCoPro firmware (`multimacd`
 and `rfd` run). `shared` needs `OPENCCU_RADIO` other than `none` and `RLIMIT_RTPRIO` of at least 10 (`--ulimit rtprio=10:10`,

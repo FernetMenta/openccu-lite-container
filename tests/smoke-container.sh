@@ -243,9 +243,9 @@ run_net() {
     if grep -i '^set-cookie:' <<<"$out" | grep -i 'secure' >/dev/null; then ok "behind the TLS-terminating proxy the session cookie is Secure"; else
         ok "recorded: the session cookie is NOT Secure behind a proxy with X-Forwarded-Proto: https (lighttpd replaces the header)"; fi
     # a logged change through the proxy, with a forged X-Forwarded-For: occulited names the proxy
-    in_c "$cl" "curl -s -m 10 -o /dev/null -b /tmp/pjar -X PUT -H 'Content-Type: application/json' -H 'X-Occulite-Request: 1' -H 'X-Forwarded-For: 203.0.113.9' -d '{\"hmip\":\"none\"}' http://$ipp:8090/api/system/v1/radio/connections" || true
+    in_c "$cl" "curl -s -m 10 -o /dev/null -b /tmp/pjar -X PUT -H 'Content-Type: application/json' -H 'X-Occulite-Request: 1' -H 'X-Forwarded-For: 203.0.113.9' -d '{\"rfd\":5,\"hs485d\":5,\"multimacd\":2,\"hmip\":\"WARN\"}' http://$ipp:8090/api/system/v1/loglevels" || true
     sleep 1
-    out=$(logs_of "$a" | grep 'route=/api/system/v1/radio/connections' | tail -1 || true)
+    out=$(logs_of "$a" | grep 'route=/api/system/v1/loglevels' | tail -1 || true)
     if [[ $out == *"remote=$ipp"* ]]; then ok "occulited sees the proxy's address ($ipp), not the X-Forwarded-For the client sent (203.0.113.9)"; else bad "client address through the proxy: $out"; fi
     out=$(in_c "$cl" "curl -s -m 10 -H 'Host: occ-t6.example.test' http://$ipp:8090/api/auth/v1/webauthn" || true)
     echo "     webauthn info through the proxy: ${out:0:300}"

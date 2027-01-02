@@ -238,6 +238,11 @@ run_service() { # H. s6 integration with the full image, uid 1000, host network
     if in_c "grep -l '^$bin' /proc/[0-9]*/cmdline 2>/dev/null" | grep . >/dev/null; then bad "H: a bridge process exists with OPENCCU_RADIO=none"; else ok "H: no bridge process"; fi
     out=$(in_c 's6-svstat /run/service/radio-bridge' 2>&1 || true)
     if [[ $out == down* ]]; then ok "H: s6-svstat: $out"; else bad "H: s6-svstat: $out"; fi
+    # shellcheck disable=SC2329  # runs through wait_for
+    vd_up() { in_c 'grep -l "HMServer" /proc/[0-9]*/cmdline 2>/dev/null | grep . >/dev/null'; }
+    if wait_for 150 vd_up; then ok "H: OPENCCU_RADIO unset: HMServer.jar (virtual devices) runs"; else bad "H: HMServer.jar did not start"; fi
+    out=$(in_c 'jq -c "[.radio_backend, .hmip, .hmrf]" /run/occulite/radio/plan.json' || true)
+    if [[ $out == '["external",null,null]' ]] && [[ -z $(proc_of /usr/bin/multimacd) && -z $(proc_of /usr/bin/rfd) ]]; then ok "H: none: plan without a module, no multimacd and no rfd"; else bad "H: none: plan $out"; fi
     "$E" rm -fv "$c" >/dev/null 2>&1
     # an invalid value stops the container with a message
     c=occ-rfbridge-$tag-hb; containers+=("$c")
@@ -317,6 +322,10 @@ run_hmip() {
         -H 'X-Occulite-Request: 1' --data @- "http://127.0.0.1:$hp/api/auth/v1/setup" >/dev/null || true
     out=$(curl -s -m 10 -b "$jar" "http://127.0.0.1:$hp/api/system/v1/radio" || true)
     if [[ $out == *"$link"* ]]; then ok "I: GET radio names the PTY link as the HmIP module"; else bad "I: GET radio: ${out:0:300}"; fi
+    if [[ $out == *RPI-RF-MOD* ]]; then ok "I: GET radio shows the module the probe read (RPI-RF-MOD)"; else bad "I: GET radio has no module identity: ${out:0:300}"; fi
+    out=$(in_c 'jq -c "[.radio_backend, .hmipserver_advanced]" /run/occulite/radio/plan.json' || true)
+    if [[ $out == '["external",true]' ]]; then ok "I: plan.json: radio_backend external, hmipserver_advanced true"; else bad "I: plan.json fields: $out"; fi
+    if in_c 'test ! -e /run/openccu/mmd_hmip' && [[ -z $(proc_of /usr/bin/multimacd) && -z $(proc_of /usr/bin/rfd) ]]; then ok "I: no multimacd, no rfd, no mmd_hmip in HmIP-only mode"; else bad "I: multimacd or rfd or mmd_hmip in HmIP-only mode"; fi
     out=$(curl -s -m 10 -b "$jar" "http://127.0.0.1:$hp/api/system/v1/services" || true)
     if [[ $(json_running hmipserver <<<"$out") == True ]]; then ok "I: GET services: hmipserver is an s6 service and running"; else bad "I: services: ${out:0:300}"; fi
     t0=$(start_time "$jp")
@@ -555,7 +564,7 @@ run_shared() {
     out=$(curl -s -m 10 -b "$jar" "http://127.0.0.1:$hp/api/system/v1/radio" || true)
     if [[ $out == *'"protocol":"BidCos-RF"'* && $out == *'"protocol":"HmIP-RF"'* && $out == *'"device_type":"HB-RF-ETH@rfbridge"'* ]]; then ok "S-b: GET radio shows BidCos-RF and HmIP-RF on the module, Via ...@rfbridge"; else bad "S-b: GET radio: ${out:0:400}"; fi
     out=$(curl -s -m 10 -b "$jar" "http://127.0.0.1:$hp/api/system/v1/services" || true)
-    if [[ $(json_running multimacd <<<"$out") == True && $(json_running rfd <<<"$out") == True ]]; then ok "S-b: GET services: multimacd and rfd are s6 services and run"; else bad "S-b: services: ${out:0:300}"; fi
+    if [[ $(json_running rfd <<<"$out") == True ]]; then ok "S-b: GET services: rfd is an s6 service and runs (multimacd is not listed)"; else bad "S-b: services: ${out:0:300}"; fi
     # S-f. the logs: rfd writes to /log/rfd (its start line at least), multimacd saw no open and close it was not told of
     if wait_for 30 in_c 'grep -q "rfd: starting, log level" /log/rfd/current'; then ok "S-f: /log/rfd/current has rfd's start line"; else bad "S-f: /log/rfd/current: $(in_c 'cat /log/rfd/current' 2>&1 | head -3)"; fi
     out=$(in_c 'grep -c "Client mismatch" /log/multimacd/current' || true)

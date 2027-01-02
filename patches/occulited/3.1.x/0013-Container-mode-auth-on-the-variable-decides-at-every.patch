@@ -1,0 +1,181 @@
+From 0066428d4b9472cc436dbae477630028aca6e6f0 Mon Sep 17 00:00:00 2001
+From: openccu-container <openccu-container@localhost>
+Date: Sat, 2 Jan 2027 08:50:48 +0100
+Subject: [PATCH] Container mode: --auth-on, the variable decides at every
+ start
+
+OPENCCU_AUTH decides in both directions. --auth-off no longer changes the in-memory
+configuration, so no later save (firmware toggle, catalog switch, first-start outbound
+defaults) writes "mode": "off" into occulited.json. --auth-on / OCCULITED_AUTH_ON replaces a
+stored auth.mode off by local (and saves it): login on, first-administrator setup when no
+account exists. Neither switch: the file's mode applies, as on the appliance.
+---
+ cmd/occulited/args.go      | 32 ++++++++++++++++++++-------
+ cmd/occulited/args_test.go | 44 +++++++++++++++++++++++++++++++-------
+ cmd/occulited/main.go      | 15 ++++++++++---
+ 3 files changed, 72 insertions(+), 19 deletions(-)
+
+diff --git a/cmd/occulited/args.go b/cmd/occulited/args.go
+index 9a9dd65..262a4fe 100644
+--- a/cmd/occulited/args.go
++++ b/cmd/occulited/args.go
+@@ -57,11 +57,14 @@ type daemonOptions struct {
+ 	config, listen, stateDir, log, root, sessionDir, helperSocket string
+ 	version, containerMode                                        bool
+ 	localNetworks                                                 string
+-	authOff                                                       bool
++	authOff, authOn                                               bool
+ }
+ 
+-// AuthOffEnv is the environment spelling of --auth-off.
+-const AuthOffEnv = "OCCULITED_AUTH_OFF"
++// AuthOffEnv and AuthOnEnv are the environment spellings of --auth-off and --auth-on.
++const (
++	AuthOffEnv = "OCCULITED_AUTH_OFF"
++	AuthOnEnv  = "OCCULITED_AUTH_ON"
++)
+ 
+ // parseDaemonArgs parses the daemon's flags; a word left over is errUsage, flag.ErrHelp is -h.
+ func parseDaemonArgs(args []string, out io.Writer) (daemonOptions, error) {
+@@ -76,6 +79,7 @@ func parseDaemonArgs(args []string, out io.Writer) (daemonOptions, error) {
+ 	fs.BoolVar(&o.containerMode, "container-mode", false, "run as the one process of an OCI container: no systemd, no helper (also OCCULITED_CONTAINER_MODE=1)")
+ 	fs.StringVar(&o.localNetworks, "local-networks", os.Getenv("OCCULITED_LOCAL_NETWORKS"), "comma-separated CIDRs that count as the local networks for pairing, instead of the automatic list (the loopback always does); also OCCULITED_LOCAL_NETWORKS")
+ 	fs.BoolVar(&o.authOff, "auth-off", system.EnvOn(AuthOffEnv), "no login: every caller is the anonymous administrator (auth.mode off, whatever the configuration file says); also OCCULITED_AUTH_OFF=1")
++	fs.BoolVar(&o.authOn, "auth-on", system.EnvOn(AuthOnEnv), "the login is on: an auth.mode off in the configuration file is replaced by local (and saved); also OCCULITED_AUTH_ON=1")
+ 	fs.StringVar(&o.root, "root", "/", "filesystem root the system module reads (a fake tree for development)")
+ 	fs.StringVar(&o.sessionDir, "session-dir", "/var/run/occulite/sessions", "tmpfs directory mirroring live sessions for the lighttpd gate")
+ 	fs.StringVar(&o.helperSocket, "helper-socket", DefaultHelperSocket, "the privilege helper's socket, used when not running as root")
+@@ -88,6 +92,9 @@ func parseDaemonArgs(args []string, out io.Writer) (daemonOptions, error) {
+ 	if fs.NArg() > 0 {
+ 		return o, fmt.Errorf("%w: unexpected argument %q", errUsage, fs.Arg(0))
+ 	}
++	if o.authOff && o.authOn {
++		return o, fmt.Errorf("%w: --auth-off and --auth-on exclude each other", errUsage)
++	}
+ 	if o.containerMode {
+ 		system.SetContainerMode(true)
+ 	}
+@@ -132,10 +139,19 @@ func refuseRootDaemon(isRoot bool, fsRoot, helperSocket string) error {
+ 	return fmt.Errorf("not starting the daemon as root: this system runs it as the occulite user with the privilege helper (%s); a root daemon would leave state files root's. Use `systemctl restart occulited`, or `occulited --version` for the version", found)
+ }
+ 
+-// forceAuthOff is --auth-off: the mode is off for this run, whatever the configuration file says.
+-// The file is not changed; without the flag the file's mode applies again.
+-func forceAuthOff(cfg *config.Config, on bool) {
+-	if on {
+-		cfg.Auth.Mode = "off"
++// runAuthMode is the login mode of this run (the container's OPENCCU_AUTH decides at every start).
++//   - off (--auth-off): "off", whatever the file says. cfg is not changed: the file's mode, and
++//     with it a later save of cfg, stays as the file has it.
++//   - on (--auth-on): an auth.mode off in cfg becomes local, and changed says so, so that the
++//     caller saves it (the file then shows what runs). local and oidc stay as they are.
++//   - neither: the file's mode applies, as on the appliance.
++func runAuthMode(cfg *config.Config, off, on bool) (mode string, changed bool) {
++	switch {
++	case off:
++		return "off", false
++	case on && cfg.Auth.EffectiveMode() == "off":
++		cfg.Auth.Mode = "local"
++		return "local", true
+ 	}
++	return cfg.Auth.EffectiveMode(), false
+ }
+diff --git a/cmd/occulited/args_test.go b/cmd/occulited/args_test.go
+index 0bb7c6d..5c86d72 100644
+--- a/cmd/occulited/args_test.go
++++ b/cmd/occulited/args_test.go
+@@ -117,15 +117,43 @@ func TestAuthOffFlag(t *testing.T) {
+ 	if opts, err = parseDaemonArgs(nil, io.Discard); err != nil || opts.authOff {
+ 		t.Fatalf("env 0: %+v %v", opts, err)
+ 	}
+-	var cfg config.Config
+-	forceAuthOff(&cfg, false)
+-	if cfg.Auth.EffectiveMode() != "local" {
+-		t.Errorf("not forced: %q", cfg.Auth.EffectiveMode())
++	t.Setenv(AuthOffEnv, "0")
++	t.Setenv(AuthOnEnv, "1")
++	if opts, err = parseDaemonArgs(nil, io.Discard); err != nil || opts.authOff || !opts.authOn {
++		t.Fatalf("--auth-on env: %+v %v", opts, err)
++	}
++	if _, err = parseDaemonArgs([]string{"--auth-off"}, io.Discard); !errors.Is(err, errUsage) {
++		t.Fatalf("both switches: %v", err)
+ 	}
+-	cfg.Auth.Mode, cfg.Auth.OIDC.Enabled = "oidc", true
+-	forceAuthOff(&cfg, true)
+-	if cfg.Auth.EffectiveMode() != "off" {
+-		t.Errorf("forced: %q", cfg.Auth.EffectiveMode())
++}
++
++// runAuthMode: the variable decides at every start. off never changes cfg (a later save of cfg must
++// not write it into the file); on replaces a stored off by local and says so; nothing given leaves
++// the file's mode.
++func TestRunAuthMode(t *testing.T) {
++	for _, tc := range []struct {
++		name, file string
++		off, on    bool
++		mode       string
++		changed    bool
++		fileAfter  string
++	}{
++		{"nothing, file empty", "", false, false, "local", false, ""},
++		{"nothing, file off", "off", false, false, "off", false, "off"},
++		{"off, file empty", "", true, false, "off", false, ""},
++		{"off, file local", "local", true, false, "off", false, "local"},
++		{"off, file oidc", "oidc", true, false, "off", false, "oidc"},
++		{"on, file off", "off", false, true, "local", true, "local"},
++		{"on, file empty", "", false, true, "local", false, ""},
++		{"on, file local", "local", false, true, "local", false, "local"},
++		{"on, file oidc", "oidc", false, true, "oidc", false, "oidc"},
++	} {
++		var cfg config.Config
++		cfg.Auth.Mode = tc.file
++		mode, changed := runAuthMode(&cfg, tc.off, tc.on)
++		if mode != tc.mode || changed != tc.changed || cfg.Auth.Mode != tc.fileAfter {
++			t.Errorf("%s: mode %q changed %v file %q, want %q %v %q", tc.name, mode, changed, cfg.Auth.Mode, tc.mode, tc.changed, tc.fileAfter)
++		}
+ 	}
+ }
+ 
+diff --git a/cmd/occulited/main.go b/cmd/occulited/main.go
+index c4e7c20..86fce0d 100644
+--- a/cmd/occulited/main.go
++++ b/cmd/occulited/main.go
+@@ -245,7 +245,9 @@ func run(opts daemonOptions) error {
+ 	if *stateDir != "" {
+ 		cfg.StateDir = *stateDir
+ 	}
+-	forceAuthOff(&cfg, opts.authOff)
++	// the container's OPENCCU_AUTH decides at every start (patch: runAuthMode); authMode is what
++	// runs. The file's mode is not touched for off, so no later save of cfg writes the override.
++	authMode, authModeFixed := runAuthMode(&cfg, opts.authOff, opts.authOn)
+ 	// task 101: occulited's level applies while it runs (internal/logctl). The base handler lets
+ 	// every level through and the control decides per line; an area's logger (area below) also
+ 	// writes that area's debug lines while the Log settings switch the area on.
+@@ -348,7 +350,7 @@ func run(opts daemonOptions) error {
+ 	// B-241 (D-90): the outbound switches the file lacks are written once - on for a system that
+ 	// ran before this version (its setup is done, or it was configured to run without a login),
+ 	// off for a fresh one, whose welcome page asks
+-	if wrote, err := config.SettleOutbound(*cfgPath, &cfg, !users.SetupRequired() || cfg.Auth.EffectiveMode() == "off"); err != nil {
++	if wrote, err := config.SettleOutbound(*cfgPath, &cfg, !users.SetupRequired() || authMode == "off"); err != nil {
+ 		log.Warn("config: the outbound switches could not be written; their values hold for this run and are written at the next start", "keys", strings.Join(cfg.OutboundUnset, ", "), "err", err)
+ 	} else if len(wrote) > 0 {
+ 		log.Info("config: outbound switches written explicitly", "keys", strings.Join(wrote, ", "), "firmware", cfg.Firmware.Enabled, "system_update", cfg.SystemUpdate.Enabled, "catalog_daily", cfg.Catalog.DailyOn())
+@@ -413,7 +415,14 @@ func run(opts daemonOptions) error {
+ 	if cfg.Auth.Public.Enabled {
+ 		log.Warn("auth.public: the Control app is public - anyone who reaches the web port operates the house", "account", cfg.Auth.Public.PublicAccount())
+ 	}
+-	switch cfg.Auth.EffectiveMode() { // task 29
++	if authModeFixed {
++		if err := config.Save(*cfgPath, cfg); err != nil {
++			log.Warn("auth.mode off in the configuration file could not be replaced by local; the login is on for this run", "err", err)
++		} else {
++			log.Info("auth.mode off in the configuration file replaced by local: the login is on (--auth-on)")
++		}
++	}
++	switch authMode { // task 29
+ 	case "off":
+ 		authAPI.Off = true
+ 		log.Warn("auth.mode is off: no login, every caller is an anonymous administrator", "forced", opts.authOff)
+-- 
+2.53.0
+

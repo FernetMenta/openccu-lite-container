@@ -19,6 +19,7 @@ the image for the same openccu-lite version (the signal tag, see [docs/building.
   capabilities and without kernel modules on the host, for amd64 and arm64 (including the 16 KiB pages of the
   Raspberry Pi 5).
 - Debian trixie-slim userland; the eQ-3 daemons built from OpenCCU-Base source at the version openccu-lite uses.
+- Radio module through occulited's external radio backend: the Interfaces page shows the hardware and serial number of the module; without `OPENCCU_RADIO` the container runs with virtual devices only.
 - Radio bridge `rfbridge` for HB-RF-USB-2 and HB-RF-ETH, with real-time priority when the engine grants it, log levels
   and counters.
 - BidCos-RF and HmIP on one DualCoPro radio module (`OPENCCU_RADIO_MODE=shared`).

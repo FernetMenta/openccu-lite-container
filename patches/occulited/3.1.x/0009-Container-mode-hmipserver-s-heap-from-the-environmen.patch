@@ -1,0 +1,92 @@
+From 298cde1aa4a3ee946769574787f6932a2cf82276 Mon Sep 17 00:00:00 2001
+From: openccu-container <openccu-container@localhost>
+Date: Sat, 2 Jan 2027 08:52:57 +0100
+Subject: [PATCH] Container mode: hmipserver's heap from the environment
+
+OCCULITED_HMIP_HEAP_MB replaces the computed -Xmx (128 to 65536 MB, anything else is ignored).
+It applies in the external radio backend too: its plan does not touch the heap.
+---
+ internal/radio/heapenv.go      | 20 ++++++++++++++++++++
+ internal/radio/heapenv_test.go | 28 ++++++++++++++++++++++++++++
+ internal/radio/plan.go         |  3 +++
+ 3 files changed, 51 insertions(+)
+ create mode 100644 internal/radio/heapenv.go
+ create mode 100644 internal/radio/heapenv_test.go
+
+diff --git a/internal/radio/heapenv.go b/internal/radio/heapenv.go
+new file mode 100644
+index 0000000..bbaf6c7
+--- /dev/null
++++ b/internal/radio/heapenv.go
+@@ -0,0 +1,20 @@
++package radio
++
++import (
++	"os"
++	"strconv"
++	"strings"
++)
++
++// HeapEnv is the environment variable that sets hmipserver's -Xmx in MB (the container image sets
++// it from OPENCCU_HMIP_HEAP_MB or the cgroup's limit).
++const HeapEnv = "OCCULITED_HMIP_HEAP_MB"
++
++// HeapFromEnv reads HeapEnv: 128 to 65536 MB, anything else is ignored.
++func HeapFromEnv() (int, bool) {
++	n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(HeapEnv)))
++	if err != nil || n < 128 || n > 65536 {
++		return 0, false
++	}
++	return n, true
++}
+diff --git a/internal/radio/heapenv_test.go b/internal/radio/heapenv_test.go
+new file mode 100644
+index 0000000..b7fe11f
+--- /dev/null
++++ b/internal/radio/heapenv_test.go
+@@ -0,0 +1,28 @@
++package radio
++
++import (
++	"strings"
++	"testing"
++)
++
++func TestHeapFromEnv(t *testing.T) {
++	for _, tc := range []struct {
++		env  string
++		want int
++		ok   bool
++	}{{"", 0, false}, {"x", 0, false}, {"64", 0, false}, {"128", 128, true}, {" 1536 ", 1536, true}, {"3840", 3840, true}, {"70000", 0, false}} {
++		t.Setenv(HeapEnv, tc.env)
++		if got, ok := HeapFromEnv(); got != tc.want || ok != tc.ok {
++			t.Errorf("%q: %d %v", tc.env, got, ok)
++		}
++	}
++	t.Setenv(HeapEnv, "1536")
++	p := MakePlan(inputs(rpiRFMod("/dev/raw-uart")))
++	if p.HeapMB != 1536 || !strings.Contains(HmIPServerCommand(p, "x86_64"), "-Xmx1536m") {
++		t.Errorf("heap %d: %s", p.HeapMB, HmIPServerCommand(p, "x86_64"))
++	}
++	t.Setenv(HeapEnv, "")
++	if p := MakePlan(inputs(rpiRFMod("/dev/raw-uart"))); p.HeapMB != 128 {
++		t.Errorf("default heap %d", p.HeapMB)
++	}
++}
+diff --git a/internal/radio/plan.go b/internal/radio/plan.go
+index e9c36b0..43b88cd 100644
+--- a/internal/radio/plan.go
++++ b/internal/radio/plan.go
+@@ -515,6 +515,9 @@ func MakePlan(in Inputs) Plan {
+ 	}
+ 	p.HmIPServerBind = in.HmIPServerDefaults["HMIP_BIND_ADDRESS"]
+ 	p.HeapMB = heapMB(in.MemTotalKB, in.CgroupMemMax)
++	if mb, ok := HeapFromEnv(); ok {
++		p.HeapMB = mb
++	}
+ 	if in.Host == "oci" || in.Host == "lxc" || !in.UserfsOnMMC {
+ 		p.StoragePath = "/usr/local/sdcard"
+ 	}
+-- 
+2.53.0
+

@@ -121,4 +121,10 @@ check "rtprio_soft default file" 1 "$(case $(rtprio_soft) in '' | *[!0-9]*) echo
 check "radio_carrier usb" "HB-RF-USB-2@rfbridge" "$(radio_carrier usb:10c4:8c07)"
 check "radio_carrier eth" "HB-RF-ETH@rfbridge" "$(radio_carrier eth:host:3008)"
 check "radio_carrier none" "" "$(radio_carrier none)"
+radio_vars() { (unset RADIO_EXTERNAL_PROBE_PATH RADIO_EXTERNAL_LABEL; OPENCCU_RADIO=$1 OPENCCU_RADIO_MODE=${2:-}; radio_env; printf '%s %s %s %s %s' "$RADIO_BACKEND" "$RADIO_HMIP_PATH" "$RADIO_BIDCOS_PATH" "${RADIO_EXTERNAL_PROBE_PATH-unset}" "${RADIO_EXTERNAL_LABEL-unset}"); }
+check "radio_env none" "external none none unset unset" "$(radio_vars none)"
+check "radio_env none ignores the mode" "external none none unset unset" "$(radio_vars none shared)"
+check "radio_env hmip" "external /run/openccu/raw-uart none /run/openccu/raw-uart HB-RF-USB-2@rfbridge" "$(radio_vars usb:10c4:8c07 hmip)"
+check "radio_env default mode" "external /run/openccu/raw-uart none /run/openccu/raw-uart HB-RF-ETH@rfbridge" "$(radio_vars eth:host)"
+check "radio_env shared" "external /run/openccu/mmd_hmip /run/openccu/mmd_bidcos /run/openccu/raw-uart HB-RF-ETH@rfbridge" "$(radio_vars eth:host:3008 shared)"
 exit $fail

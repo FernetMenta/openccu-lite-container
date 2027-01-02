@@ -265,3 +265,30 @@ radio_carrier() {
         eth:*) printf 'HB-RF-ETH@rfbridge\n' ;;
     esac
 }
+# radio_env -> exports the radio variables occulited reads (its external backend), derived from OPENCCU_RADIO and
+# OPENCCU_RADIO_MODE. none: no HmIP and no BidCos-RF interface. hmip (the default): HMIPServer opens the raw PTY of the
+# radio bridge. shared: multimacd owns the raw PTY and offers mmd_hmip and mmd_bidcos. The probe reads the module's
+# identity from the raw PTY; the image runs it (occulited radio run) before HMIPServer or multimacd opens the PTY.
+radio_env() {
+    RADIO_BACKEND=external
+    case ${OPENCCU_RADIO:-none} in
+        none)
+            RADIO_HMIP_PATH=none
+            RADIO_BIDCOS_PATH=none
+            unset RADIO_EXTERNAL_PROBE_PATH RADIO_EXTERNAL_LABEL
+            ;;
+        *)
+            RADIO_EXTERNAL_PROBE_PATH=/run/openccu/raw-uart
+            RADIO_EXTERNAL_LABEL=$(radio_carrier "$OPENCCU_RADIO")
+            if [ "${OPENCCU_RADIO_MODE:-hmip}" = shared ]; then
+                RADIO_HMIP_PATH=/run/openccu/mmd_hmip
+                RADIO_BIDCOS_PATH=/run/openccu/mmd_bidcos
+            else
+                RADIO_HMIP_PATH=/run/openccu/raw-uart
+                RADIO_BIDCOS_PATH=none
+            fi
+            export RADIO_EXTERNAL_PROBE_PATH RADIO_EXTERNAL_LABEL
+            ;;
+    esac
+    export RADIO_BACKEND RADIO_HMIP_PATH RADIO_BIDCOS_PATH
+}

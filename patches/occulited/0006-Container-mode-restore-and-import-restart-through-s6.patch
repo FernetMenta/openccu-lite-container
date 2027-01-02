@@ -1,8 +1,8 @@
-From 8be9caa4ad664521c2565e6d5332f0e8d5d0c82b Mon Sep 17 00:00:00 2001
+From 4ea7228f317ed4483ab0107cc0273faddfd6716c Mon Sep 17 00:00:00 2001
 From: openccu-container <openccu-container@localhost>
-Date: Sun, 27 Dec 2026 16:50:46 +0100
-Subject: [PATCH 6/9] Container mode: restore and import restart through s6,
- Back up now without systemd
+Date: Sat, 2 Jan 2027 08:50:09 +0100
+Subject: [PATCH] Container mode: restore and import restart through s6, Back
+ up now without systemd
 
 A restore or an OpenCCU import stages as before and then asks s6 to exit (s6-svscanctl -t) after the
 answer; the engine's restart policy starts the container again. Back up now runs the create and
@@ -10,7 +10,7 @@ deliver halves as children of the daemon (as its uid) instead of systemctl units
 halves no longer insist on root in the container mode.
 ---
  cmd/occulited/backup.go                    | 49 ++++++++++++--
- cmd/occulited/main.go                      | 11 ++-
+ cmd/occulited/main.go                      | 10 +++
  internal/backuptarget/manager.go           | 19 ++++++
  internal/backuptarget/spawn_test.go        | 28 ++++++++
  internal/httpapi/container.go              | 16 ++++-
@@ -19,7 +19,7 @@ halves no longer insist on root in the container mode.
  internal/httpapi/restoredevices.go         |  4 +-
  internal/httpapi/system.go                 | 13 ++--
  internal/system/containerexit.go           | 26 ++++++++
- 10 files changed, 233 insertions(+), 15 deletions(-)
+ 10 files changed, 233 insertions(+), 14 deletions(-)
  create mode 100644 internal/backuptarget/spawn_test.go
  create mode 100644 internal/httpapi/container_restart_test.go
  create mode 100644 internal/system/containerexit.go
@@ -116,19 +116,14 @@ index 8865673..9c74edb 100644
  			if !t.IsMount() {
  				return backuptarget.ListDir(t.Dir())
 diff --git a/cmd/occulited/main.go b/cmd/occulited/main.go
-index da2720f..09a9514 100644
+index 3df4d87..b4dc0b8 100644
 --- a/cmd/occulited/main.go
 +++ b/cmd/occulited/main.go
-@@ -1228,7 +1228,7 @@ func run(opts daemonOptions) error {
- 	if runner, ok := system.Priv.(system.BackupHookRunner); ok && root.HasSystemd() {
- 		backupHooks.Runner = runner
- 	}
--	sysAPI := &httpapi.SystemAPI{ConfigFile: *cfgPath, Trust: trustStore, Root: root, Services: services, Log: logReader, Journal: journal, Timers: timers, Addons: lister, Manager: manager, Nav: scripts, Firmware: fw, OnFirmwareToggle: toggle, Catalog: cat, CatalogDaily: catalogDaily.Load, OnCatalogDaily: func(on bool) error {
-+	sysAPI := &httpapi.SystemAPI{ConfigFile: *cfgPath, Trust: trustStore, Root: root, Services: services, Log: logReader, Journal: journal, Timers: timers, Addons: lister, Manager: manager, Restart: containerRestart(), Nav: scripts, Firmware: fw, OnFirmwareToggle: toggle, Catalog: cat, CatalogDaily: catalogDaily.Load, OnCatalogDaily: func(on bool) error {
- 		catalogDaily.Store(on)
- 		cfg.Catalog.Daily = &on
- 		return config.Save(*cfgPath, cfg)
-@@ -2951,3 +2951,12 @@ func containerRoutes(mux http.Handler) http.Handler {
+@@ -1393,2 +1393,3 @@ func run(opts daemonOptions) error {
+ 	sysAPI.RPC, sysAPI.ServiceMessages = rpcSub, serviceMsgs // task 75
++	sysAPI.Restart = containerRestart()
+ 	// task 77: lite-rpc - the request paths and the stream on the bus, always on (D-117); streams
+@@ -3000,3 +3001,12 @@ func containerRoutes(mux http.Handler) http.Handler {
  	}
  	return httpapi.ContainerFilter(mux)
  }
@@ -391,10 +386,10 @@ index a577fd2..d693873 100644
  		a.kickImportedHBRFETH(groups)
  		writeJSON(w, 200, map[string]any{"ok": true, "imported": res, "record": rec, "names": names, "groups": groups, "key_check": keyCheck, "rebooting": false, "message": "imported, but the reboot did not start: " + err.Error()})
 diff --git a/internal/httpapi/system.go b/internal/httpapi/system.go
-index 376ab7c..390916c 100644
+index ca67f51..ff8097c 100644
 --- a/internal/httpapi/system.go
 +++ b/internal/httpapi/system.go
-@@ -139,9 +139,12 @@ type SystemAPI struct {
+@@ -141,9 +141,12 @@ type SystemAPI struct {
  	LogStreamPing time.Duration
  	Addons        AddonLister
  	Manager       AddonManager
@@ -410,7 +405,7 @@ index 376ab7c..390916c 100644
  	// DataStore is occulited's database file's setting (task 214); nil = the routes answer 501.
  	DataStore DataStore
  	// OnFirmwareToggle persists the switch (the config file); nil = memory only.
-@@ -2860,12 +2863,12 @@ func (a *SystemAPI) restoreApply(w http.ResponseWriter, r *http.Request) {
+@@ -2908,12 +2911,12 @@ func (a *SystemAPI) restoreApply(w http.ResponseWriter, r *http.Request) {
  		return
  	}
  	reqLog(r).Info("restore: backup staged for the next boot", "file", body.File, "force", body.Force, "key_backup", verdict.Backup, "key_system", verdict.System, "key_index", verdict.KeyIndex)
@@ -457,3 +452,6 @@ index 0000000..4707d5b
 +		return nil
 +	}
 +}
+-- 
+2.53.0
+

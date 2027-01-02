@@ -6,6 +6,15 @@ serial port. The bridge is `rfbridge`, a Go program of this repository (source i
 `radio-bridge`. The container needs no kernel module and no device node except the one USB node.
 Verified on a Raspberry Pi 5 with an HB-RF-USB-2 (RPI-RF-MOD board, DualCoPro firmware), in the HmIP mode and in the shared mode. The
 HB-RF-ETH is tested with an emulated module only.
+## What the web UI shows
+The image runs occulited with an external radio backend: the bridge owns the module, and occulited reads the module's identity through the PTY
+(`/run/openccu/raw-uart`) once, before HMIPServer or `multimacd` opens it. The Interfaces page then lists the interface as the hardware and
+serial number of the module, for example `RPI-RF-MOD 0123456789`. Only when no identity is known does it show the label of the bridge
+(`HB-RF-USB-2@rfbridge`, `HB-RF-ETH@rfbridge`) or `External radio`. The Radio page shows the device type `HB-RF-USB-2@rfbridge` or
+`HB-RF-ETH@rfbridge`, serial number, firmware and address. With `OPENCCU_RADIO=none` the Interfaces page lists only VirtualDevices. If the
+module answers with an identity that is not valid, the start is retried every 10 seconds and the log says why. If it does not answer within
+45 seconds, the container starts without an identity.
+The BidCos-RF address of the module comes from the module itself. It is kept in `/data/etc/config/ids`, so keep `/data` on a persistent volume.
 ## Settings
 Every variable with default and allowed values is in [Environment variables](environment-variables.md#radio-module).
 | Variable | Meaning |
@@ -75,7 +84,7 @@ dual-protocol firmware (`DualCoPro`), for example an RPI-RF-MOD or an HB-RF-USB-
 Requirements. The container refuses to start in `shared` mode, with a message, if one of them is not met:
 * The soft `RLIMIT_RTPRIO` of the container is at least 10 (`--ulimit rtprio=10:10`, `LimitRTPRIO=10`), see [Process priority](priority.md).
 * `OPENCCU_RADIO` is not `none`.
-Processes. `rfbridge` serves the module's PTY (`/run/openccu/raw-uart`) and a loop socket (`/run/openccu/mmd.sock`). `multimacd` takes the PTY as its
+Processes. `rfbridge` serves the module's PTY (`/run/openccu/raw-uart`) and a loop socket (`/run/openccu/mmd.sock`). `multimacd` (its own configuration `/var/etc/multimacd.conf`, written at start) takes the PTY as its
 coprocessor and the socket as its master, and offers one link per protocol: `/run/openccu/mmd_bidcos` for `rfd` (BidCos-RF) and
 `/run/openccu/mmd_hmip` for HMIPServer. Each of the four is an s6 service, started in this order: `radio-bridge`, `multimacd`, `rfd`, `hmipserver`.
 Files. `rfd` keeps its configuration on the volume, as on an appliance: `/data/etc/config/rfd.conf`, `/data/etc/config/keys`, `/data/etc/config/ids` and
@@ -86,8 +95,8 @@ asks the serial driver of the original board for a lower latency with an ioctl t
 If the bridge loses the module and reconnects, or if `multimacd` stops, the whole chain restarts: the bridge, `multimacd`, `rfd` and HMIPServer
 stop and start again in that order. That is on purpose, because a slave connection cannot survive a new link to the module. Expect an
 interruption of some seconds after a reconnect. (A module that returns under a new USB node ends the container, see [After a re-plug](#after-a-re-plug).)
-Limits. The container has one BidCos-RF interface. In `shared` mode the radio plan must find a dual-protocol module; otherwise `multimacd`
-logs why it is not needed and stays down.
+Limits. The container has one BidCos-RF interface. `GET /api/system/v1/services` lists `rfd` in `shared` mode, but not `multimacd`: occulited
+does not control it, the container starts and restarts it.
 ## Logs
 The bridge writes one line per event, `LEVEL message`, to `/log/radio-bridge` (see [Logging](logging.md)). At `info`:
 * `connect attempt`, `handshake OK`, `reconnect attempt`, `reconnect OK`, and the priority the bridge got.

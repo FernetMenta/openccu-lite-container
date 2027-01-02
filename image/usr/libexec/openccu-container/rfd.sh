@@ -8,12 +8,11 @@ here=/usr/libexec/openccu-container
 . "$here/lib.sh"
 [ "${OPENCCU_RADIO_MODE:-hmip}" = shared ] || exec s6-svc -Od .
 OCCULITED_CONTAINER_MODE=1
-OCCULITED_RADIO_SHARED=1
-OCCULITED_RADIO_CARRIER=$(radio_carrier "${OPENCCU_RADIO:-none}")
-export OCCULITED_CONTAINER_MODE OCCULITED_RADIO_SHARED OCCULITED_RADIO_CARRIER
+export OCCULITED_CONTAINER_MODE
+radio_env
 n=0
 while :; do
-    case $(cat /run/openccu/multimacd.state 2>/dev/null) in ready | unused) break ;; esac
+    case $(cat /run/openccu/multimacd.state 2>/dev/null) in ready) break ;; esac
     if [ "$n" -ge 120 ]; then
         log "rfd: multimacd is not ready after 120 s, retrying"
         exit 1

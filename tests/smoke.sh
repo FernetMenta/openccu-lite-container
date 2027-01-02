@@ -175,11 +175,12 @@ run_negative() {
     "$E" run -d --name "$c" --user 1000:1000 "${hardening[@]}" -v "$c-data:/data" -p 127.0.0.1::8080 "$IMAGE" >/dev/null
     if wait_for 90 api_up "$(host_port "$c" 8080)"; then ok "starts without no-new-privileges (no setuid file in the image)"; else
         bad "does not start without no-new-privileges"; "$E" logs "$c" 2>&1 | tail -5; fi
-    # the crRFD.conf that the HmIP server reads (rendered at start without a radio choice) does not switch the removal of unreachable clients on
-    if wait_for 60 in_container "$c" 'test -s /var/etc/crRFD.conf'; then
-        if in_container "$c" '! grep -qE "^[[:space:]]*Legacy\.RemoveUnreachableClients" /var/etc/crRFD.conf'; then
+    # without a radio the plan is HmIP none (HMServer.jar, virtual devices), so no crRFD.conf is rendered; one that is there does not
+    # switch the removal of unreachable clients on
+    if wait_for 60 in_container "$c" 'test -s /run/occulite/radio/plan.json'; then
+        if in_container "$c" '! test -e /var/etc/crRFD.conf || ! grep -qE "^[[:space:]]*Legacy\.RemoveUnreachableClients" /var/etc/crRFD.conf'; then
             ok "/var/etc/crRFD.conf has no Legacy.RemoveUnreachableClients setting"; else bad "/var/etc/crRFD.conf sets Legacy.RemoveUnreachableClients"; fi
-    else bad "/var/etc/crRFD.conf was not rendered"; fi
+    else bad "no radio plan was rendered"; fi
     "$E" rm -fv "$c" >/dev/null 2>&1
     # /data not writable
     d=$(mktemp -d); tmpdirs+=("$d"); chmod 0555 "$d"

@@ -11,19 +11,17 @@ here=/usr/libexec/openccu-container
 . "$here/lib.sh"
 OCCULITED_CONTAINER_MODE=1
 OCCULITED_HMIP_HEAP_MB=$(hmip_heap_mb "${OPENCCU_HMIP_HEAP_MB:-}")
-OCCULITED_RADIO_CARRIER=$(radio_carrier "${OPENCCU_RADIO:-none}")
-export OCCULITED_CONTAINER_MODE OCCULITED_HMIP_HEAP_MB OCCULITED_RADIO_CARRIER
+export OCCULITED_CONTAINER_MODE OCCULITED_HMIP_HEAP_MB
+radio_env
 flag=/run/openccu-hmip-waiting
 link=/run/openccu/raw-uart
 shared=0
 if [ "${OPENCCU_RADIO_MODE:-hmip}" = shared ]; then
     shared=1
-    OCCULITED_RADIO_SHARED=1
-    export OCCULITED_RADIO_SHARED
-    # shared mode: multimacd.sh makes the radio plan and holds the PTY; wait until it says ready or unused
+    # shared mode: multimacd.sh makes the radio plan and holds the PTY; wait until it says ready
     n=0
     while :; do
-        case $(cat /run/openccu/multimacd.state 2>/dev/null) in ready | unused) break ;; esac
+        case $(cat /run/openccu/multimacd.state 2>/dev/null) in ready) break ;; esac
         if [ "$n" -ge 120 ]; then
             log "hmipserver: multimacd is not ready after 120 s, retrying"
             exit 1

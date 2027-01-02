@@ -11,13 +11,9 @@ OCCULITED_HMIP_HEAP_MB=$(hmip_heap_mb "${OPENCCU_HMIP_HEAP_MB:-}")
 # The environment spelling as well: the children occulited starts itself (occulited -backup create
 # and deliver for "back up now") do not get the daemon flags.
 OCCULITED_CONTAINER_MODE=1
-OCCULITED_RADIO_CARRIER=$(radio_carrier "${OPENCCU_RADIO:-none}")
-export OCCULITED_HMIP_HEAP_MB OCCULITED_CONTAINER_MODE OCCULITED_RADIO_CARRIER
-# the shared mode adds the s6 services multimacd and rfd to the ones occulited may stop and start
-if [ "${OPENCCU_RADIO_MODE:-hmip}" = shared ]; then
-    OCCULITED_RADIO_SHARED=1
-    export OCCULITED_RADIO_SHARED
-fi
+export OCCULITED_HMIP_HEAP_MB OCCULITED_CONTAINER_MODE
+# RADIO_*: with BidCos-RF on the module (shared mode) occulited also controls the s6 service rfd
+radio_env
 set -- --container-mode --config /usr/local/etc/occulite/occulited.json \
     --session-dir /run/occulite/sessions --log text
 if [ -n "${OPENCCU_LOCAL_NETWORKS:-}" ]; then

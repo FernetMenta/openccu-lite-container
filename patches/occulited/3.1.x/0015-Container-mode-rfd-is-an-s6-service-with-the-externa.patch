@@ -1,0 +1,78 @@
+From 23e112ad3817af2edbdd3bf5f923d60bf6f13ed5 Mon Sep 17 00:00:00 2001
+From: openccu-container <openccu-container@localhost>
+Date: Sat, 2 Jan 2027 08:51:51 +0100
+Subject: [PATCH] Container mode: rfd is an s6 service with the external radio
+ backend
+
+With RADIO_BACKEND=external and a RADIO_BIDCOS_PATH that is not none (unset is the upstream
+default path), occulited still stops and starts rfd for a restore, an import and a log level
+change. S6Services lists and controls rfd then; without it the control is answered as done and
+does nothing. multimacd stays absent: the external plan never controls it.
+---
+ internal/system/s6services.go      |  5 +++++
+ internal/system/s6services_test.go | 33 ++++++++++++++++++++++++++++++
+ 2 files changed, 38 insertions(+)
+
+diff --git a/internal/system/s6services.go b/internal/system/s6services.go
+index 4ec5a53..96cc4cf 100644
+--- a/internal/system/s6services.go
++++ b/internal/system/s6services.go
+@@ -54,6 +54,11 @@ func (s S6Services) names() []string {
+ 	if len(s.Names) > 0 {
+ 		return s.Names
+ 	}
++	// the external radio backend with a BidCos-RF path: occulited stops and starts rfd (restore,
++	// import, log level), and the service has to be listed for that to reach s6
++	if os.Getenv("RADIO_BACKEND") == "external" && os.Getenv("RADIO_BIDCOS_PATH") != "none" {
++		return append(append([]string{}, DefaultS6Names...), "rfd")
++	}
+ 	return DefaultS6Names
+ }
+ 
+diff --git a/internal/system/s6services_test.go b/internal/system/s6services_test.go
+index d0d12ee..2b97ff0 100644
+--- a/internal/system/s6services_test.go
++++ b/internal/system/s6services_test.go
+@@ -127,6 +127,39 @@ func TestS6ServicesListAndControl(t *testing.T) {
+ 	}
+ }
+ 
++// In the external radio backend rfd is an s6 service when it has a BidCos-RF path (RADIO_BIDCOS_PATH
++// is not none; unset is the upstream default path), else the units stay the image's four.
++func TestS6ServicesNamesExternalRadio(t *testing.T) {
++	ids := func() string {
++		list, _ := S6Services{}.List()
++		var n []string
++		for _, sv := range list {
++			n = append(n, sv.ID)
++		}
++		return strings.Join(n, " ")
++	}
++	t.Setenv("RADIO_BACKEND", "")
++	if got := ids(); got != "lighttpd occulited hmipserver radio-bridge" {
++		t.Errorf("default: %s", got)
++	}
++	t.Setenv("RADIO_BACKEND", "external")
++	t.Setenv("RADIO_BIDCOS_PATH", "none")
++	if got := ids(); got != "lighttpd occulited hmipserver radio-bridge" {
++		t.Errorf("hip mode: %s", got)
++	}
++	t.Setenv("RADIO_BIDCOS_PATH", "/run/openccu/mmd_bidcos")
++	if got := ids(); got != "lighttpd occulited hmipserver radio-bridge rfd" {
++		t.Errorf("shared mode: %s", got)
++	}
++	_, calls := fakeS6(t)
++	if _, err := (S6Services{}).Control(context.Background(), "rfd", "restart"); err != nil {
++		t.Fatal(err)
++	}
++	if b, _ := os.ReadFile(calls); strings.TrimSpace(string(b)) != "-r /run/service/rfd" {
++		t.Errorf("s6-svc: %q", b)
++	}
++}
++
+ // every lighttpd reload or restart that stays reachable goes to s6 in the container mode.
+ func TestLighttpdRestartThroughS6(t *testing.T) {
+ 	SetContainerMode(true)
+-- 
+2.53.0
+
