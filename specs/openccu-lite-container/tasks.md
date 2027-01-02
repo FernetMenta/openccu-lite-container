@@ -66,6 +66,14 @@ Requirement references are to `requirements.md`.
 - [ ] 26. First release 3.1.0 — _Req 8.3_
   - When openccu-lite 3.1.0 is out: rename `## [WORK IN PROGRESS]` in CHANGELOG.md to `## [3.1.0.0] <date>` and push the signal tag `3.1.0.0`
     (docs/building.md).
+- [ ] 27. Refresh on new versions of the "latest" inputs — _Req 8.3_ — _user, 2027-01-02_
+  - State: not started. `base-refresh.yml` rebuilds only when `debian:trixie-slim` is newer than the published image; the inputs derived as "latest"
+    (Homematic Manager within its compatibility, s6-overlay, the Go minor line) are derived again only at such a rebuild. A new Manager release alone
+    reaches the image only with the next base image or the next release.
+  - Remaining: extend the weekly check: compare the versions the published `<version>-r<n>` image records (its `openccu-container.*` labels or
+    `/usr/share/openccu-container/inputs.txt`) with what `build/scripts/derive-inputs.sh <version>` resolves today; a difference (Manager, s6-overlay,
+    Go minor line) also creates the next `<version>-r<n+1>` tag. Say in the log and the release notes why the refresh happened. Same scheme question for
+    ioBroker.container-image (it has the same gap if it derives "latest" inputs).
 - [ ] 11. Documentation and migration guide — _Req 7_
   - Remaining: upstream proposal for the occulited patches (under way through occulited PR #3, see Task 25).
 - [ ] 23. (later, to look into) Radio module firmware update through the container — _user, 2026-12-30_
