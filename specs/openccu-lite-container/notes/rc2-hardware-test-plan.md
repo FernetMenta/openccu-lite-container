@@ -1,12 +1,12 @@
 # Hardware test: openccu-lite 3.1.0-rc.2 with RADIO_BACKEND=external on pi-home (for review)
-Image `ghcr.io/fernetmenta/openccu-lite-container:3.1.0-rc.2-dev-r1` (commit 75aa28c). Rules as always: each phase ends with a stop; the old system and `ccu-data`
+Image `ghcr.io/fernetmenta/openccu-lite-container:3.1.0-rc.2-dev-r2` (commit f4344b1). Rules as always: each phase ends with a stop; the old system and `ccu-data`
 are never changed; old and new never use the module at the same time; the old system is restored at the end. Estimated window: 40 minutes.
 Expected changes against the 2026-12-31 window: the image sets `RADIO_BACKEND=external` and the paths, occulited no longer renders multimacd's config (the image
 does), the module is probed on the PTY, the Interfaces page shows the probed hardware. Report: `.agents/tasks/rc2-rebase/report.md` (not versioned).
 
 ## Phase P: preparation, no downtime
-1. Wait for the CI run of the tag `3.1.0-rc.2-dev-r1` (about 30 minutes) and pull the image: `sudo podman pull ghcr.io/fernetmenta/openccu-lite-container:3.1.0-rc.2-dev-r1`.
-2. In `~/task7/occ-test-pod.yaml` set the image tag to `3.1.0-rc.2-dev-r1` (the rest stays: shared mode, `127.0.0.1:18080`, volume `occ-t7-data`,
+1. Wait for the CI run of the tag `3.1.0-rc.2-dev-r2` (about 30 minutes) and pull the image: `sudo podman pull ghcr.io/fernetmenta/openccu-lite-container:3.1.0-rc.2-dev-r2`.
+2. In `~/task7/occ-test-pod.yaml` set the image tag to `3.1.0-rc.2-dev-r2` (the rest stays: shared mode, `127.0.0.1:18080`, volume `occ-t7-data`,
    `/dev/openccu-radio` at `/dev/bus/usb/099/001`). Write `/etc/containers/systemd/occ-test.kube` as on 2026-12-31 (`Network=bridge-net.network`, `LimitRTPRIO=10`,
    `LimitNICE=40`, `Restart=always`, `RestartSec=5`, no `[Install]`), `sudo systemctl daemon-reload`.
 3. Note the BidCos address the volume has now (`occ-t7-data` `/data/etc/config/ids`, read-only), to compare later.
