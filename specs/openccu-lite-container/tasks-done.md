@@ -601,3 +601,16 @@ Status as of 2026-12-29 (Task 7 postponed, Task 17 done, Task 19 done: the image
   - Stages: 0 spike without hardware (patched multimacd and real rfd on the extended fake radio); 1 rfbridge loop endpoint
     and tests; 2 multimacd patches, s6 services for multimacd and rfd, occulited patch for the shared-module plan, docs;
     3 one hardware window on pi-home with the user's BidCos device.
+
+## Task 27
+- [x] 27. Refresh on new versions of the "latest" inputs — _Req 8.3_ — _user, 2027-01-02_
+  - State: not started. `base-refresh.yml` rebuilds only when `debian:trixie-slim` is newer than the published image; the inputs derived as "latest"
+    (Homematic Manager within its compatibility, s6-overlay, the Go minor line) are derived again only at such a rebuild. A new Manager release alone
+    reaches the image only with the next base image or the next release.
+  - Remaining: extend the weekly check: compare the versions the published `<version>-r<n>` image records (its `openccu-container.*` labels or
+    `/usr/share/openccu-container/inputs.txt`) with what `build/scripts/derive-inputs.sh <version>` resolves today; a difference (Manager, s6-overlay,
+    Go minor line) also creates the next `<version>-r<n+1>` tag. Say in the log and the release notes why the refresh happened. Same scheme question for
+    ioBroker.container-image (it has the same gap if it derives "latest" inputs).
+  - Done 2027-01-02 (commit eaf2a53): `check-base-refresh.sh` compares the Manager, s6-overlay and Go image of the published image with
+    `derive-inputs.sh` of its tag; a difference creates the next tag; reasons in the log and the job summary; the image records its Go image as a label.
+    Only GitHub shows it after the first release. The cosmetic "Via HB-RF-ETH@bmcond" item of Task 7 is obsolete (rc.2 shows "Via HB-RF-USB-2@rfbridge").

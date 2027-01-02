@@ -32,7 +32,6 @@ Requirement references are to `requirements.md`.
     - Later, after the migration: HMIPServer's RSS over a few days with and without jemalloc (Task 21).
     - 24 h soak with the switch automated (user, 2027-01-01): [notes/handover-soak-switch.md](notes/handover-soak-switch.md). The Pi is
       production: the soak waits until openccu-lite 3.1.0 is released; only the preparation (scripts, test on nuc8) happens before.
-    - Cosmetic "Via HB-RF-ETH@bmcond" on the Interfaces page (patch 0009; may go with the PR #3 rework in Task 25).
     - ioBroker findings: no pairing code in the `hm-rpc` dialog. The `groups` warning was a bug (heating groups failed with 502, HMIPServer checked
       sessions on port 80), fixed in 62d1f99; the Manager 503 gap (2.4 to 3.3 s at start) is left as it is (`.agents/tasks/groups-503/report.md`).
     - Done 2027-01-02 (short window 17:43 to 17:47, `3.1.0-rc.2-dev-r4`, shared mode): the Manager shows the device pictures (from the CCU, no
@@ -69,14 +68,6 @@ Requirement references are to `requirements.md`.
 - [ ] 26. First release 3.1.0 — _Req 8.3_
   - When openccu-lite 3.1.0 is out: rename `## [WORK IN PROGRESS]` in CHANGELOG.md to `## [3.1.0.0] <date>` and push the signal tag `3.1.0.0`
     (docs/building.md).
-- [ ] 27. Refresh on new versions of the "latest" inputs — _Req 8.3_ — _user, 2027-01-02_
-  - State: not started. `base-refresh.yml` rebuilds only when `debian:trixie-slim` is newer than the published image; the inputs derived as "latest"
-    (Homematic Manager within its compatibility, s6-overlay, the Go minor line) are derived again only at such a rebuild. A new Manager release alone
-    reaches the image only with the next base image or the next release.
-  - Remaining: extend the weekly check: compare the versions the published `<version>-r<n>` image records (its `openccu-container.*` labels or
-    `/usr/share/openccu-container/inputs.txt`) with what `build/scripts/derive-inputs.sh <version>` resolves today; a difference (Manager, s6-overlay,
-    Go minor line) also creates the next `<version>-r<n+1>` tag. Say in the log and the release notes why the refresh happened. Same scheme question for
-    ioBroker.container-image (it has the same gap if it derives "latest" inputs).
 - [ ] 28. (later, to revisit) Which version a push to main builds — _user, 2027-01-02_
   - Decided (user, 2027-01-02): a push or pull request builds only the highest openccu-lite version among our own image tags (`<version>-r<n>` and
     `<version>-dev-r<n>`, `build/scripts/tagged-version.sh`), never an upstream version nobody tagged; a new upstream version is evaluated by a dev tag.
